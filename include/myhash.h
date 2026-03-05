@@ -1,0 +1,30 @@
+#pragma once
+#ifndef MYHASH_H
+#define MYHASH_H
+#include <cstdint>
+#include <list>
+#include <string>
+#include <vector>
+#include <mutex>
+// TODO: 实现哈希函数
+// 小于等于n的最大质数
+int max_prime(int n);
+class MyHash {
+private:
+  std::vector<std::list<std::pair<std::string, std::string>>> table;
+  int capacity_;
+  mutable std::mutex mutex_;
+  int element_count_;
+
+public:
+  MyHash();
+  ~MyHash() = default;
+  int hash(const std::string& key);
+  // 插入元素
+  bool hs_insert(const std::string &key, const std::string &value);
+  bool hs_remove(const std::string &key, const std::string& value);
+  bool hs_search(const std::string &key, const std::string &value);
+  bool hs_display() const;
+  int hs_size() const;
+};
+#endif

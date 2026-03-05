@@ -1,8 +1,7 @@
 #pragma once
-#include <random>
 #ifndef SKIPLIST_H
 #define SKIPLIST_H
-
+#include <random>
 #include <string>
 #include <vector>
 #include <memory>
