@@ -35,7 +35,7 @@ public:
     ~SkipList() = default;
 
     bool sl_insert(const std::string& key, const std::string& value);
-    bool sl_search(const std::string& key, const std::string& value)const;
+    bool sl_search(const std::string& key, std::string& value)const;
     bool sl_remove(const std::string& key);
     void sl_display() const;
     int sl_size() const;

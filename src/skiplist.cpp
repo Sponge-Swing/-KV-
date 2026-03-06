@@ -64,7 +64,7 @@ bool SkipList::sl_insert(const std::string& key, const std::string& value) {
     return true;
 }
 
-bool SkipList::sl_search(const std::string& key, const std::string& value) const{
+bool SkipList::sl_search(const std::string& key, std::string& value) const{
     std::lock_guard<std::mutex> lock(mutex_);
     // 自顶向下查找键值对
     auto current = head_;
@@ -75,6 +75,7 @@ bool SkipList::sl_search(const std::string& key, const std::string& value) const
     }
     current = current->forward[0];
     if (current != nullptr && current->key == key) {
+        value = current->value;
         return true;
     }
     return false;
