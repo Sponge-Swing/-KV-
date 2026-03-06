@@ -1,11 +1,29 @@
 #include "./../include/aof.h"
 #include <iostream>
-#include <filesystem>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <string>
 
-namespace fs = std::filesystem;
+// 辅助函数：创建目录
+bool create_directory(const std::string& path) {
+    size_t pos = 0;
+    std::string current_path;
+    
+    // 遍历路径，创建所有不存在的目录
+    while ((pos = path.find('/', pos + 1)) != std::string::npos) {
+        current_path = path.substr(0, pos);
+        if (current_path.empty()) continue;
+        
+        struct stat st;
+        if (stat(current_path.c_str(), &st) == -1) {
+            if (mkdir(current_path.c_str(), 0755) == -1) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 AOFManager::AOFManager(const std::string& filename) : filename_(filename), sync_policy_(EVERYSEC) {
     // 打开AOF文件，以追加模式
@@ -13,8 +31,13 @@ AOFManager::AOFManager(const std::string& filename) : filename_(filename), sync_
     if (!aof_file_) {
         std::cerr << "Failed to open AOF file: " << filename_ << std::endl;
         // 尝试创建目录
-        fs::path path(filename_);
-        fs::create_directories(path.parent_path());
+        size_t last_slash = filename_.find_last_of('/');
+        if (last_slash != std::string::npos) {
+            std::string dir = filename_.substr(0, last_slash);
+            if (!create_directory(dir)) {
+                std::cerr << "Failed to create directory: " << dir << std::endl;
+            }
+        }
         // 再次尝试打开
         aof_file_.open(filename_, std::ios::app);
         if (!aof_file_) {

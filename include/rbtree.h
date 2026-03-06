@@ -49,7 +49,7 @@ public:
     // 插入节点
     bool rb_insert(const std::string& key, const std::string& value);
     // 查找
-    bool rb_search(const std::string& key, const std::string& value);
+    bool rb_search(const std::string& key, std::string& value);
     // 中序遍历，验证红黑树的有序性
     void _InOrder(Node* root);
     // 高度
@@ -59,7 +59,17 @@ public:
     // 平衡校验
     bool isBalance();
     bool RBCheck(Node* root, int blackNum,  const int refNum);
+    // 旋转
+    void RotateL(Node* parent);
+    void RotateR(Node* parent);
+    // 删除操作
+    bool rb_remove(const std::string& key);
 private:
     Node* _root = nullptr;
+    // 辅助函数
+    Node* findMin(Node* node);
+    Node* findMax(Node* node);
+    void transplant(Node* u, Node* v);
+    void fixDelete(Node* x);
 };
 #endif
