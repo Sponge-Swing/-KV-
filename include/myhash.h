@@ -21,10 +21,12 @@ public:
   ~MyHash() = default;
   int hash(const std::string& key);
   // 插入元素
-  bool hs_insert(const std::string &key, const std::string &value);
-  bool hs_remove(const std::string &key, const std::string& value);
-  bool hs_search(const std::string &key, const std::string &value);
+  bool hs_insert(const std::string &key, const std::string& value);
+  //bool hs_remove(const std::string &key);
+  bool hs_remove(const std::string &key);
+  bool hs_search(const std::string &key, std::string& value);
   bool hs_display() const;
+  std::vector<std::pair<std::string, std::string>> hs_getall() const;
   int hs_size() const;
 };
 #endif

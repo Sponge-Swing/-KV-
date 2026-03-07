@@ -198,7 +198,7 @@ int RBTree::_Height(Node *root) {
     return std::max(leftH, rightH) + 1;
 }
 // 节点数
-int RBTree::_size(Node *root) {
+int RBTree::_size(Node *root) const {
     if (root == nullptr) {
         return 0;
     }

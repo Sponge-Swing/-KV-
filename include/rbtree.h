@@ -55,7 +55,7 @@ public:
     // 高度
     int _Height(Node* root);
     // 节点数
-    int _size(Node* root);
+    int _size(Node* root) const;
     // 平衡校验
     bool isBalance();
     bool RBCheck(Node* root, int blackNum,  const int refNum);
@@ -64,6 +64,8 @@ public:
     void RotateR(Node* parent);
     // 删除操作
     bool rb_remove(const std::string& key);
+    // 获取节点数（公共接口）
+    int size() const { return _size(_root); }
 private:
     Node* _root = nullptr;
     // 辅助函数
