@@ -48,7 +48,7 @@ bool SkipList::sl_insert(const std::string& key, const std::string& value) {
     int random_level = randomLevel();
     // 当随机生成的层数大于当前最大层数时，更新最大层数和 update 数组
     if (random_level > max_level_) {
-        for (int i = max_level_ + 1; i <= max_level_; i++) {
+        for (int i = max_level_ + 1; i <= random_level; i++) {
             update[i] = head_;
         }
         max_level_ = random_level;
@@ -56,7 +56,7 @@ bool SkipList::sl_insert(const std::string& key, const std::string& value) {
 
     // 创建新节点
     auto new_node = std::make_shared<SkipListNode>(key, value, random_level);
-    for (int i = 0; i < random_level; i++) {
+    for (int i = 0; i <= random_level; i++) {
         new_node->forward[i] = update[i]->forward[i];
         update[i]->forward[i] = new_node;
     }
@@ -136,4 +136,14 @@ std::vector<std::pair<std::string, std::string>> SkipList::sl_getAll() const {
         node = node->forward[0];
     }
     return result;
+}
+
+void SkipList::sl_clear() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // 重置头节点的所有层指针
+    for (int i = 0; i <= max_level_; i++) {
+        head_->forward[i] = nullptr;
+    }
+    max_level_ = 0;
+    element_count_ = 0;
 }

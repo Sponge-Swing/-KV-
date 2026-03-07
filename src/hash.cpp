@@ -10,8 +10,12 @@ MyHash::MyHash()
         table.resize(capacity_);
     }
 int MyHash::hash(const std::string& key) {
-    int k = std::stoi(key);
-    return k % capacity_;
+    // 使用简单的字符串哈希算法
+    size_t hash = 0;
+    for (char c : key) {
+        hash = hash * 31 + static_cast<size_t>(c);
+    }
+    return static_cast<int>(hash % capacity_);
 }
 bool MyHash::hs_insert(const std::string& key, const std::string& value) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -53,7 +57,7 @@ bool MyHash::hs_search(const std::string &key, std::string &value) {
     int index  = MyHash::hash(key);
     auto& list = table[index];
     for (auto it = list.begin(); it != list.end(); ++it) {
-        if (*it == std::make_pair(key, value)) {
+        if (it->first == key) {
             value = it->second;
             return true;
         }
@@ -90,4 +94,12 @@ std::vector<std::pair<std::string, std::string>> MyHash::hs_getall() const {
 
 int MyHash::hs_size() const{
     return element_count_;
+}
+
+void MyHash::hs_clear() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& list : table) {
+        list.clear();
+    }
+    element_count_ = 0;
 }

@@ -423,3 +423,52 @@ void RBTree::fixDelete(Node* x) {
         x->_color = Node::BLACK;
     }
 }
+
+// 获取所有数据（公共接口）
+void RBTree::getAll(std::vector<std::pair<std::string, std::string>>& result) const {
+    result.clear();
+    getAllHelper(_root, result);
+}
+
+// 获取所有数据的辅助函数（中序遍历）
+void RBTree::getAllHelper(Node* root, std::vector<std::pair<std::string, std::string>>& result) const {
+    if (root == nullptr) {
+        return;
+    }
+    getAllHelper(root->_left, result);
+    result.emplace_back(root->key, root->value);
+    getAllHelper(root->_right, result);
+}
+
+// 范围查询（公共接口）
+void RBTree::rangeGet(const std::string& startKey, const std::string& endKey,
+                      std::vector<std::pair<std::string, std::string>>& result) const {
+    result.clear();
+    rangeGetHelper(_root, startKey, endKey, result);
+}
+
+// 范围查询的辅助函数（中序遍历）
+void RBTree::rangeGetHelper(Node* root, const std::string& startKey, const std::string& endKey,
+                            std::vector<std::pair<std::string, std::string>>& result) const {
+    if (root == nullptr) {
+        return;
+    }
+    // 如果当前节点的key大于startKey，遍历左子树
+    if (root->key > startKey) {
+        rangeGetHelper(root->_left, startKey, endKey, result);
+    }
+    // 检查当前节点是否在范围内
+    if (root->key >= startKey && root->key < endKey) {
+        result.emplace_back(root->key, root->value);
+    }
+    // 如果当前节点的key小于endKey，遍历右子树
+    if (root->key < endKey) {
+        rangeGetHelper(root->_right, startKey, endKey, result);
+    }
+}
+
+// 清空所有数据
+void RBTree::clear() {
+    Destory(_root);
+    _root = nullptr;
+}

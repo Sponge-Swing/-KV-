@@ -7,10 +7,12 @@ CXXFLAGS = -std=c++11 -Wall -Wextra -O2 -Iinclude
 # Project structure
 SRC_DIR = src
 INCLUDE_DIR = include
-TEST_DIR = test
+TEST_DIR = tests
 
 # Source files
-SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp
+SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
+            $(SRC_DIR)/skiplist.cpp $(SRC_DIR)/kvstore_engine_skiplist.cpp \
+            $(SRC_DIR)/kvstore_engine_hash.cpp $(SRC_DIR)/kvstore_engine_rbtree.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)
@@ -19,7 +21,7 @@ OBJ_FILES = $(SRC_FILES:.cpp=.o)
 TARGET = kvstore
 
 # Test files
-TEST_FILES = $(TEST_DIR)/test_rbtree.cpp $(TEST_DIR)/test_hash.cpp $(TEST_DIR)/test_aof.cpp
+TEST_FILES = $(TEST_DIR)/test_storage_engine.cpp
 TEST_EXEC = test_kvstore
 
 # Default target

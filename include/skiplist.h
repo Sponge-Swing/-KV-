@@ -40,6 +40,10 @@ public:
     void sl_display() const;
     int sl_size() const;
     std::vector<std::pair<std::string, std::string>> sl_getAll() const;
+    void sl_clear();
+    
+    // 友元类，允许引擎直接访问内部结构
+    friend class SkipListEngine;
 
 };
 

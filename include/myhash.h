@@ -28,5 +28,6 @@ public:
   bool hs_display() const;
   std::vector<std::pair<std::string, std::string>> hs_getall() const;
   int hs_size() const;
+  void hs_clear();
 };
 #endif

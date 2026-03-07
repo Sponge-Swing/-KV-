@@ -29,7 +29,10 @@ public:
         }
         
         // 插入键值对
-        if (rb_tree_.rb_insert(key, value)) {
+        rb_tree_.rb_insert(key, value);
+        
+        // 验证插入成功
+        if (rb_tree_.rb_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -71,7 +74,10 @@ public:
         
         // 删除旧键值对，插入新键值对
         rb_tree_.rb_remove(key);
-        if (rb_tree_.rb_insert(key, value)) {
+        rb_tree_.rb_insert(key, value);
+        
+        // 验证更新成功
+        if (rb_tree_.rb_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -90,7 +96,10 @@ public:
         }
         
         // 插入新值
-        if (rb_tree_.rb_insert(key, value)) {
+        rb_tree_.rb_insert(key, value);
+        
+        // 验证操作成功
+        if (rb_tree_.rb_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -153,23 +162,17 @@ public:
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        results.clear();
-        
-        // 红黑树没有直接的遍历接口，这里需要实现中序遍历
-        // 由于红黑树头文件没有提供遍历接口，我们暂时返回空结果
-        // TODO: 实现红黑树的中序遍历接口
-        
+        rb_tree_.rangeGet(startKey, endKey, results);
         return OperationResult::Ok();
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
         std::lock_guard<std::mutex> lock(mutex_);
         results.clear();
-        
-        // 红黑树没有直接的遍历接口，这里需要实现中序遍历
-        // 由于红黑树头文件没有提供遍历接口，我们暂时返回空结果
-        // TODO: 实现红黑树的中序遍历接口
-        
+        rb_tree_.getAll(results);
+        if (results.size() > n) {
+            results.resize(n);
+        }
         return OperationResult::Ok();
     }
 
@@ -183,8 +186,8 @@ public:
         }
         
         in_transaction_ = true;
-        // 红黑树没有直接的遍历接口，暂时不备份数据
-        // TODO: 实现红黑树的数据备份
+        // 备份当前数据
+        rb_tree_.getAll(transaction_backup_);
         
         return OperationResult::Ok();
     }
@@ -211,8 +214,12 @@ public:
                                          "Not in transaction");
         }
         
-        // 红黑树没有直接的遍历接口，暂时不支持回滚
-        // TODO: 实现红黑树的数据恢复
+        // 清空当前数据
+        rb_tree_.clear();
+        // 恢复备份数据
+        for (const auto& pair : transaction_backup_) {
+            rb_tree_.rb_insert(pair.first, pair.second);
+        }
         
         in_transaction_ = false;
         transaction_backup_.clear();
@@ -246,8 +253,7 @@ public:
 
     OperationResult clear() override {
         std::lock_guard<std::mutex> lock(mutex_);
-        // 红黑树没有直接的清空接口，需要逐个删除
-        // TODO: 实现红黑树的清空接口
+        rb_tree_.clear();
         return OperationResult::Ok();
     }
 
@@ -261,8 +267,11 @@ public:
                                          "Failed to open file: " + path);
         }
         
-        // 红黑树没有直接的遍历接口，暂时不支持保存
-        // TODO: 实现红黑树的中序遍历接口
+        std::vector<std::pair<std::string, std::string>> all_data;
+        rb_tree_.getAll(all_data);
+        for (const auto& pair : all_data) {
+            file << pair.first << "\t" << pair.second << "\n";
+        }
         
         file.close();
         return OperationResult::Ok();
@@ -278,7 +287,7 @@ public:
         }
         
         // 清空当前数据
-        // TODO: 实现红黑树的清空接口
+        rb_tree_.clear();
         
         std::string line;
         while (std::getline(file, line)) {

@@ -3,6 +3,7 @@
 #define AOF_H
 // TODO:实现aof
 // TODO:扩展WAL
+/*
 #include <string>
 #include <fstream>
 #include <queue>
@@ -48,5 +49,5 @@ private:
     // 处理同步策略
     void handle_sync_policy();
 };
-
+*/
 #endif

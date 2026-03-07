@@ -10,6 +10,12 @@
 #include <mutex>
 // TODO: 尝试使用模板来完成各个引擎
 
+// kvstore_engine.h - 完整的接口定义
+// 错误码、异常类、操作结果、引擎类型、配置、统计信息
+// 完整的 CRUD、批量操作、范围查询、事务管理、持久化等接口
+// kvstore_engine_skiplist.cpp - 跳表引擎
+// kvstore_engine_hash.cpp - 哈希表引擎
+// kvstore_engine_rbtree.cpp - 红黑树引擎
 // 存储引擎错误码
 enum class EngineErrorCode {
     SUCCESS = 0,

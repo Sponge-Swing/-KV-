@@ -33,8 +33,11 @@ public:
                                          "Key already exists: " + key);
         }
 
-        // 插入键值对
-        if (hash_table_.hs_insert(key, value)) {
+        // 插入键值对（哈希表的insert会覆盖已存在的键，但我们已经检查过了）
+        hash_table_.hs_insert(key, value);
+        
+        // 验证插入成功
+        if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
 
@@ -72,7 +75,10 @@ public:
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
                                          "Key not found: " + key);
         }
-        if (hash_table_.hs_insert(key, value)) {
+        hash_table_.hs_insert(key, value);
+        
+        // 验证更新成功
+        if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         return OperationResult::Error(EngineErrorCode::ERR_UNKNOWN, 
@@ -81,7 +87,11 @@ public:
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (hash_table_.hs_insert(key, value)) {
+        hash_table_.hs_insert(key, value);
+        
+        // 验证操作成功
+        std::string existing_value;
+        if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         return OperationResult::Error(EngineErrorCode::ERR_UNKNOWN, 
@@ -181,7 +191,9 @@ public:
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
                                          "Not in transaction");
         }
-        auto all_data = hash_table_.hs_getall();
+        // 清空当前数据
+        hash_table_.hs_clear();
+        // 恢复备份数据
         for (const auto& pair : transaction_backup_) {
             hash_table_.hs_insert(pair.first, pair.second);
         }

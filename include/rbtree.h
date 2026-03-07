@@ -6,6 +6,7 @@
 
 #include <string>
 #include <stdint.h>
+#include <vector>
 
 struct RBNode {
     std::string key;
@@ -66,6 +67,15 @@ public:
     bool rb_remove(const std::string& key);
     // 获取节点数（公共接口）
     int size() const { return _size(_root); }
+    // 获取所有数据（用于范围查询、topN、事务备份）
+    void getAll(std::vector<std::pair<std::string, std::string>>& result) const;
+    void getAllHelper(Node* root, std::vector<std::pair<std::string, std::string>>& result) const;
+    // 范围查询
+    void rangeGet(const std::string& startKey, const std::string& endKey, 
+                  std::vector<std::pair<std::string, std::string>>& result) const;
+    void rangeGetHelper(Node* root, const std::string& startKey, const std::string& endKey,
+                        std::vector<std::pair<std::string, std::string>>& result) const;
+    void clear();
 private:
     Node* _root = nullptr;
     // 辅助函数

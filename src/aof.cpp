@@ -4,7 +4,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <string>
-
+/*
 // 辅助函数：创建目录
 bool create_directory(const std::string& path) {
     size_t pos = 0;
@@ -142,3 +142,4 @@ void AOFManager::handle_sync_policy() {
             break;
     }
 }
+*/

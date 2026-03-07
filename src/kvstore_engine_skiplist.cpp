@@ -27,8 +27,11 @@ public:
                                          "Key already exists: " + key);
         }
         
-        // 插入键值对
-        if (skip_list_.sl_insert(key, value)) {
+        // 插入键值对（跳表的insert会覆盖已存在的键，但我们已经检查过了）
+        skip_list_.sl_insert(key, value);
+        
+        // 验证插入成功
+        if (skip_list_.sl_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -69,7 +72,10 @@ public:
         }
         
         // 更新值（跳表的insert会覆盖已存在的键）
-        if (skip_list_.sl_insert(key, value)) {
+        skip_list_.sl_insert(key, value);
+        
+        // 验证更新成功
+        if (skip_list_.sl_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -81,7 +87,11 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         
         // 跳表的insert会自动处理已存在的键
-        if (skip_list_.sl_insert(key, value)) {
+        skip_list_.sl_insert(key, value);
+        
+        // 验证操作成功
+        std::string existing_value;
+        if (skip_list_.sl_search(key, existing_value) && existing_value == value) {
             return OperationResult::Ok();
         }
         
@@ -257,11 +267,8 @@ public:
     OperationResult clear() override {
         std::lock_guard<std::mutex> lock(mutex_);
         
-        // 清空所有数据 - 通过删除所有键来实现
-        auto all_data = skip_list_.sl_getAll();
-        for (const auto& pair : all_data) {
-            skip_list_.sl_remove(pair.first);
-        }
+        // 清空所有数据
+        skip_list_.sl_clear();
         
         return OperationResult::Ok();
     }
@@ -276,9 +283,11 @@ public:
                                          "Failed to open file: " + path);
         }
         
-        auto all_data = skip_list_.sl_getAll();
-        for (const auto& pair : all_data) {
-            file << pair.first << "\t" << pair.second << "\n";
+        // 直接遍历跳表，避免调用需要锁的方法
+        auto node = skip_list_.head_->forward[0];
+        while (node != nullptr) {
+            file << node->key << "\t" << node->value << "\n";
+            node = node->forward[0];
         }
         
         file.close();
@@ -294,11 +303,8 @@ public:
                                          "Failed to open file: " + path);
         }
         
-        // 清空当前数据 - 通过删除所有键来实现
-        auto all_data = skip_list_.sl_getAll();
-        for (const auto& pair : all_data) {
-            skip_list_.sl_remove(pair.first);
-        }
+        // 清空当前数据
+        skip_list_.sl_clear();
         
         std::string line;
         // TODO: 尝试批量写入，对比逐个写入效率
