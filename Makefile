@@ -2,7 +2,7 @@
 
 # Compiler settings
 CXX = g++
-CXXFLAGS = -std=c++11 -Wall -Wextra -O2 -Iinclude
+CXXFLAGS = -std=c++11 -Wall -Wextra -O2 -Iinclude -pthread
 
 # Project structure
 SRC_DIR = src
@@ -12,7 +12,9 @@ TEST_DIR = tests
 # Source files
 SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
             $(SRC_DIR)/skiplist.cpp $(SRC_DIR)/kvstore_engine_skiplist.cpp \
-            $(SRC_DIR)/kvstore_engine_hash.cpp $(SRC_DIR)/kvstore_engine_rbtree.cpp
+            $(SRC_DIR)/kvstore_engine_hash.cpp $(SRC_DIR)/kvstore_engine_rbtree.cpp \
+            $(SRC_DIR)/lazy_expiration.cpp $(SRC_DIR)/periodic_expiration.cpp \
+            $(SRC_DIR)/expiration_manager.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)
@@ -23,6 +25,10 @@ TARGET = kvstore
 # Test files
 TEST_FILES = $(TEST_DIR)/test_storage_engine.cpp
 TEST_EXEC = test_kvstore
+
+# Expiration test
+EXPIRATION_TEST_FILES = $(TEST_DIR)/test_expiration.cpp
+EXPIRATION_TEST_EXEC = test_expiration
 
 # Default target
 all: $(TARGET)
@@ -40,9 +46,14 @@ test: $(OBJ_FILES) $(TEST_FILES)
 	$(CXX) $(CXXFLAGS) -o $(TEST_EXEC) $(TEST_FILES) $(OBJ_FILES)
 	./$(TEST_EXEC)
 
+# Build expiration test executable
+test-expiration: $(OBJ_FILES) $(EXPIRATION_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(EXPIRATION_TEST_EXEC) $(EXPIRATION_TEST_FILES) $(OBJ_FILES)
+	./$(EXPIRATION_TEST_EXEC)
+
 # Clean
 clean:
-	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC)
+	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC)
 
 # Phony targets
-.PHONY: all test clean
+.PHONY: all test test-expiration clean
