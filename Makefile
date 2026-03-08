@@ -14,7 +14,7 @@ SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
             $(SRC_DIR)/skiplist.cpp $(SRC_DIR)/kvstore_engine_skiplist.cpp \
             $(SRC_DIR)/kvstore_engine_hash.cpp $(SRC_DIR)/kvstore_engine_rbtree.cpp \
             $(SRC_DIR)/lazy_expiration.cpp $(SRC_DIR)/periodic_expiration.cpp \
-            $(SRC_DIR)/expiration_manager.cpp
+            $(SRC_DIR)/expiration_manager.cpp $(SRC_DIR)/eviction_policy.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)
@@ -29,6 +29,10 @@ TEST_EXEC = test_kvstore
 # Expiration test
 EXPIRATION_TEST_FILES = $(TEST_DIR)/test_expiration.cpp
 EXPIRATION_TEST_EXEC = test_expiration
+
+# Eviction test
+EVICTION_TEST_FILES = $(TEST_DIR)/test_eviction.cpp
+EVICTION_TEST_EXEC = test_eviction
 
 # Default target
 all: $(TARGET)
@@ -51,9 +55,14 @@ test-expiration: $(OBJ_FILES) $(EXPIRATION_TEST_FILES)
 	$(CXX) $(CXXFLAGS) -o $(EXPIRATION_TEST_EXEC) $(EXPIRATION_TEST_FILES) $(OBJ_FILES)
 	./$(EXPIRATION_TEST_EXEC)
 
+# Build eviction test executable
+test-eviction: $(OBJ_FILES) $(EVICTION_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(EVICTION_TEST_EXEC) $(EVICTION_TEST_FILES) $(OBJ_FILES)
+	./$(EVICTION_TEST_EXEC)
+
 # Clean
 clean:
-	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC)
+	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC)
 
 # Phony targets
-.PHONY: all test test-expiration clean
+.PHONY: all test test-expiration test-eviction clean
