@@ -205,13 +205,126 @@ bool testExpirationPolicy() {
     
     LazyExpirationStrategy lazyStrategy;
     PeriodicExpirationStrategy periodicStrategy;
+    HybridExpirationStrategy hybridStrategy;
     
     TEST_ASSERT(lazyStrategy.getPolicy() == ExpirationPolicy::LAZY, 
                 "Lazy strategy should return LAZY policy");
     TEST_ASSERT(periodicStrategy.getPolicy() == ExpirationPolicy::PERIODIC, 
                 "Periodic strategy should return PERIODIC policy");
+    TEST_ASSERT(hybridStrategy.getPolicy() == ExpirationPolicy::HYBRID, 
+                "Hybrid strategy should return HYBRID policy");
     
     std::cout << "[PASS] ExpirationPolicy enum" << std::endl;
+    return true;
+}
+
+// 测试混合过期策略
+bool testHybridExpiration() {
+    std::cout << "Testing HybridExpirationStrategy..." << std::endl;
+    
+    // 创建混合策略，检查间隔为50ms
+    HybridExpirationStrategy hybridStrategy(std::chrono::milliseconds(50));
+    
+    // 启动定期删除线程
+    hybridStrategy.start();
+    
+    // 设置过期时间
+    hybridStrategy.setExpiration("key1", std::chrono::milliseconds(100));
+    hybridStrategy.setExpiration("key2", std::chrono::milliseconds(200));
+    hybridStrategy.setExpiration("key3", std::chrono::milliseconds(300));
+    
+    // 立即检查，应该都未过期
+    TEST_ASSERT(!hybridStrategy.isExpired("key1"), "key1 should not be expired immediately");
+    TEST_ASSERT(!hybridStrategy.isExpired("key2"), "key2 should not be expired immediately");
+    TEST_ASSERT(!hybridStrategy.isExpired("key3"), "key3 should not be expired immediately");
+    
+    // 等待100ms，key1应该过期（惰性删除）
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    TEST_ASSERT(hybridStrategy.isExpired("key1"), "key1 should be expired after 100ms");
+    
+    // 再次检查key1，应该返回false（因为已经删除）
+    TEST_ASSERT(!hybridStrategy.isExpired("key1"), "key1 should not be found after deletion");
+    
+    // 等待100ms，key2应该过期
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    TEST_ASSERT(hybridStrategy.isExpired("key2"), "key2 should be expired after 200ms");
+    
+    // 手动清理一次，确保过期键被删除
+    size_t deleted = hybridStrategy.deleteExpiredKeys();
+    std::cout << "  Deleted " << deleted << " expired keys" << std::endl;
+    
+    // 停止定期删除线程
+    hybridStrategy.stop();
+    
+    // 测试移除过期设置
+    hybridStrategy.setExpiration("key4", std::chrono::milliseconds(1000));
+    hybridStrategy.removeExpiration("key4");
+    TEST_ASSERT(!hybridStrategy.isExpired("key4"), "key4 should not be found after removal");
+    
+    std::cout << "[PASS] HybridExpirationStrategy" << std::endl;
+    return true;
+}
+
+// 测试过期策略管理器 - 混合策略
+bool testExpirationManagerHybrid() {
+    std::cout << "Testing ExpirationManager with Hybrid strategy..." << std::endl;
+    
+    // 创建策略对象
+    HybridExpirationStrategy* hybridStrategy = new HybridExpirationStrategy(std::chrono::milliseconds(50));
+    
+    // 手动启动策略
+    hybridStrategy->start();
+    
+    // 创建管理器（在栈上）
+    {
+        ExpirationManager manager(hybridStrategy);
+        
+        int deletedCount = 0;
+        manager.setDeleteCallback([&deletedCount](const std::string& key) {
+            deletedCount++;
+            std::cout << "  Deleted: " << key << std::endl;
+        });
+        
+        // 设置过期时间
+        manager.setExpiration("key1", std::chrono::milliseconds(100));
+        manager.setExpiration("key2", std::chrono::milliseconds(200));
+        
+        // 立即检查，应该都未过期
+        TEST_ASSERT(!manager.checkAndDeleteExpired("key1"), "key1 should not be expired immediately");
+        TEST_ASSERT(!manager.checkAndDeleteExpired("key2"), "key2 should not be expired immediately");
+        
+        // 等待100ms，key1应该过期
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        TEST_ASSERT(manager.checkAndDeleteExpired("key1"), "key1 should be expired and deleted");
+        TEST_ASSERT_EQ(1, deletedCount, "Deleted count should be 1");
+        
+        // 等待100ms，key2应该过期
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        TEST_ASSERT(manager.checkAndDeleteExpired("key2"), "key2 should be expired and deleted");
+        TEST_ASSERT_EQ(2, deletedCount, "Deleted count should be 2");
+        
+        // 测试批量删除
+        manager.setExpiration("key3", std::chrono::milliseconds(50));
+        manager.setExpiration("key4", std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        size_t batchDeleted = manager.deleteExpiredKeys();
+        std::cout << "  Batch deleted: " << batchDeleted << " keys" << std::endl;
+        
+        // 测试移除过期设置
+        manager.setExpiration("key5", std::chrono::milliseconds(1000));
+        manager.removeExpiration("key5");
+        TEST_ASSERT(!manager.checkAndDeleteExpired("key5"), "key5 should not be found after removal");
+        
+        // manager 在这里析构
+    }
+    
+    // 停止策略
+    hybridStrategy->stop();
+    
+    // 删除策略对象
+    delete hybridStrategy;
+    
+    std::cout << "[PASS] ExpirationManager with Hybrid strategy" << std::endl;
     return true;
 }
 
@@ -258,8 +371,10 @@ bool runAllTests() {
     
     allPassed &= testLazyExpiration();
     allPassed &= testPeriodicExpiration();
+    allPassed &= testHybridExpiration();
     allPassed &= testExpirationManagerLazy();
     allPassed &= testExpirationManagerPeriodic();
+    allPassed &= testExpirationManagerHybrid();
     allPassed &= testExpirationPolicy();
     allPassed &= testEdgeCases();
     

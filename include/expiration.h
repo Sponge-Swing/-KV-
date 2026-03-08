@@ -14,7 +14,8 @@ namespace kvstore {
 
 enum class ExpirationPolicy {
     LAZY,       // 惰性删除
-    PERIODIC    // 定期删除
+    PERIODIC,   // 定期删除
+    HYBRID      // 混合策略
 };
 
 // 过期条目信息
@@ -103,6 +104,28 @@ public:
 private:
     IExpirationStrategy* strategy_;
     std::function<void(const std::string&)> deleteCallback_;
+};
+
+class HybridExpirationStrategy : public IExpirationStrategy {
+private:
+    LazyExpirationStrategy lazy_;
+    PeriodicExpirationStrategy periodic_;
+public:
+    explicit HybridExpirationStrategy(
+        std::chrono::milliseconds interval = std::chrono::milliseconds(100)
+    ) : periodic_(interval) {}
+    ~HybridExpirationStrategy() override = default;
+    void setExpiration(const std::string& key, 
+                       std::chrono::milliseconds ttl) override;
+    bool isExpired(const std::string& key) override;
+    size_t deleteExpiredKeys() override;
+    void removeExpiration(const std::string& key) override;
+    ExpirationPolicy getPolicy() const override {
+        return ExpirationPolicy::HYBRID;
+    }
+    // 启动/停止定期删除线程
+    void start();
+    void stop();
 };
 
 } // namespace kvstore
