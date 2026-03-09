@@ -14,7 +14,8 @@ SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
             $(SRC_DIR)/skiplist.cpp $(SRC_DIR)/kvstore_engine_skiplist.cpp \
             $(SRC_DIR)/kvstore_engine_hash.cpp $(SRC_DIR)/kvstore_engine_rbtree.cpp \
             $(SRC_DIR)/lazy_expiration.cpp $(SRC_DIR)/periodic_expiration.cpp \
-            $(SRC_DIR)/expiration_manager.cpp $(SRC_DIR)/eviction_policy.cpp
+            $(SRC_DIR)/expiration_manager.cpp $(SRC_DIR)/eviction_policy.cpp \
+            $(SRC_DIR)/protocol.cpp $(SRC_DIR)/Reactor.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)

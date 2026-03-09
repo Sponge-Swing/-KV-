@@ -1,4 +1,6 @@
 #include "./../include/Reactor.h"
+#include "./../include/protocol.h"
+#include "./../include/kvstore_engine.h"
 #include <asm-generic/socket.h>
 #include <chrono>
 #include <cstdint>
@@ -78,6 +80,14 @@ void Reactor::modifyHandler(int fd, uint32_t events) {
     epoll_ctl(epollFd_, EPOLL_CTL_MOD, fd, &event);
 }
 
+void Reactor::registerConnection(std::shared_ptr<Connection> conn) {
+    connections_[conn->getFd()] = conn;
+}
+
+void Reactor::removeConnection(int fd) {
+    connections_.erase(fd);
+}
+
 Acceptor::Acceptor(Reactor* reactor, int port) 
     : reactor_(reactor), port_(port) {
         // 设置监听套接字
@@ -109,9 +119,12 @@ void Acceptor::onRead() {
     int clientFd = accept(listenFd_, (struct sockaddr*)&clientAddr, &clientLen);
     if (clientFd > 0) {
         // 设置为非阻塞
-        fcntl(clientFd, F_SETFL, O_NONBLOCK);
-        // 创建新连接
-        new Connection(reactor_, clientFd);
+        int flags = fcntl(clientFd, F_GETFL, 0);
+        fcntl(clientFd, F_SETFL, flags | O_NONBLOCK);
+        // 创建新连接，使用智能指针管理生命周期
+        auto conn = std::make_shared<Connection>(reactor_, clientFd);
+        // 将连接存储在Reactor中，避免内存泄漏
+        reactor_->registerConnection(conn);
     }
 }
 
@@ -128,14 +141,41 @@ int Acceptor::getFd() const {
     return listenFd_;
 }
 
+// 静态共享存储引擎
+static std::shared_ptr<KVStoreEngine> getSharedEngine() {
+    static std::shared_ptr<KVStoreEngine> sharedEngine;
+    static std::once_flag initFlag;
+    
+    std::call_once(initFlag, []() {
+        EngineConfig config;
+        config.type = EngineType::SKIPLIST;
+        config.initialCapacity = 1024;
+        config.maxMemory = 0;
+        config.enablePersistence = false;
+        sharedEngine = EngineManager::getInstance().createEngine(EngineType::SKIPLIST, config);
+    });
+    
+    return sharedEngine;
+}
+
 Connection::Connection(Reactor* reactor, int fd) 
     : fd_(fd), reactor_(reactor), state_(ConnectionState::CONNECTED) {
+        // 使用共享存储引擎实例
+        engine_ = getSharedEngine();
+        
+        // 创建协议管理器
+        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_));
+        
+        // 注册到Reactor
         reactor_->registerHandler(fd_, this, EPOLLIN);
     }
 
 Connection::~Connection() {
+    // 文件描述符在onClose中已经关闭，这里不需要重复关闭
+    // 如果连接未正常关闭，在这里关闭
     if (fd_ > 0) {
         close(fd_);
+        fd_ = -1;
     }
 }
 
@@ -155,10 +195,12 @@ void Connection::onRead() {
 
 
 void Connection::processRequest() {
-    // 简单处理：打印接收到的数据
-    std::cout << "Received: " << readBuffer_ << std::endl;
+    // 使用协议管理器处理接收到的数据
+    std::string response = protocolManager_->processData(readBuffer_);
     // 发送响应
-    send("OK\r\n");
+    if (!response.empty()) {
+        send(response);
+    }
     // 清空缓冲区
     readBuffer_.clear();
 }
@@ -182,9 +224,23 @@ void Connection::onError() {
 }
 
 void Connection::onClose() {
-    reactor_->removeHandler(fd_);
+    // 先设置状态，避免重复关闭
+    if (state_ == ConnectionState::DISCONNECTED) {
+        return;
+    }
     state_ = ConnectionState::DISCONNECTED;
-    delete this;
+    
+    // 从reactor中移除handler
+    reactor_->removeHandler(fd_);
+    
+    // 关闭文件描述符
+    if (fd_ > 0) {
+        close(fd_);
+        fd_ = -1;
+    }
+    
+    // 从reactor中移除连接，释放智能指针
+    reactor_->removeConnection(fd_);
 }
 
 void Connection::send(const std::string& data) {
@@ -231,11 +287,13 @@ void TimerManager::cancelTimer(TimerId id) {
 
 void TimerManager::processTimers() {
     auto now = std::chrono::steady_clock::now();
+    std::vector<TimerCallback> callbacks;
+    
+    // 收集所有到期的定时器回调
     while (!timers_.empty()) {
         const Timer& timer = timers_.top();
         if (timer.expireTime <= now) {
-            // 执行回调
-            timer.callback();
+            callbacks.push_back(timer.callback);
             // 处理重复定时器
             if (timer.repeat) {
                 Timer newTimer = timer;
@@ -243,8 +301,17 @@ void TimerManager::processTimers() {
                 timers_.push(newTimer);
             }
             timers_.pop();
-        }else {
+        } else {
             break;
+        }
+    }
+    
+    // 执行回调（在收集完成后执行，避免在遍历队列时修改队列）
+    for (auto& callback : callbacks) {
+        try {
+            callback();
+        } catch (...) {
+            // 捕获异常，避免一个定时器的异常影响其他定时器
         }
     }
 }
