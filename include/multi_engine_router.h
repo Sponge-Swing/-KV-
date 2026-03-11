@@ -11,19 +11,19 @@
 namespace kvstore {
 
 struct RouterConfig {
-    size_t smallDataThreshold = 256;
-    size_t mediumDataThreshold = 4096;
-    size_t hashMaxEntries = 512;
-    size_t skiplistMaxEntries = 128;
-    bool enableAutoSwitch = true;
+    size_t smallDataThreshold = 256;    // 小数据阈值
+    size_t mediumDataThreshold = 4096;  // 中数据阈值
+    size_t hashMaxEntries = 512;        // 哈希表最大条目数
+    size_t skiplistMaxEntries = 128;    // 跳表最大条目数
+    bool enableAutoSwitch = true;       // 是否启用自动切换
 };
 
 struct RouterStats {
-    std::atomic<size_t> totalOperations{0};
-    std::atomic<size_t> hashOperations{0};
-    std::atomic<size_t> skiplistOperations{0};
-    std::atomic<size_t> rbtreeOperations{0};
-    std::atomic<size_t> autoSwitches{0};
+    std::atomic<size_t> totalOperations{0}; // 总操作数
+    std::atomic<size_t> hashOperations{0};  // 哈希表操作数
+    std::atomic<size_t> skiplistOperations{0}; // 跳表操作数
+    std::atomic<size_t> rbtreeOperations{0}; // 红黑树操作数
+    std::atomic<size_t> autoSwitches{0}; // 自动切换次数    
 };
 
 class MultiEngineRouter : public KVStoreEngine {

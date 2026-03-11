@@ -1,5 +1,6 @@
 #include "../include/multi_engine_router.h"
 #include <algorithm>
+#include <vector>
 
 namespace kvstore {
 
@@ -53,7 +54,7 @@ EngineType MultiEngineRouter::selectEngine(const std::string& key, const std::st
 }
 
 EngineType MultiEngineRouter::getEngineForKey(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     auto it = keyToEngine_.find(key);
     if (it != keyToEngine_.end()) {
         return it->second;
@@ -62,12 +63,12 @@ EngineType MultiEngineRouter::getEngineForKey(const std::string& key) {
 }
 
 void MultiEngineRouter::updateKeyEngine(const std::string& key, EngineType type) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     keyToEngine_[key] = type;
 }
 
 void MultiEngineRouter::removeKeyMapping(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     keyToEngine_.erase(key);
 }
 
@@ -114,7 +115,7 @@ OperationResult MultiEngineRouter::upsert(const std::string& key, const std::str
     EngineType newEngine = selectEngine(key, value);
     
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         auto it = keyToEngine_.find(key);
         bool keyExists = (it != keyToEngine_.end());
         
@@ -177,7 +178,15 @@ OperationResult MultiEngineRouter::batchRemove(const std::vector<std::string>& k
 
 OperationResult MultiEngineRouter::rangeGet(const std::string& startKey, const std::string& endKey,
                                              std::vector<std::pair<std::string, std::string>>& results) {
-    return engines_[EngineType::SKIPLIST]->rangeGet(startKey, endKey, results);
+    //return engines_[EngineType::SKIPLIST]->rangeGet(startKey, endKey, results);
+    std::vector<std::pair<std::string, std::string>> skiplistResults;
+    std::vector<std::pair<std::string, std::string>> rbtreeResults;
+    engines_[EngineType::SKIPLIST]->rangeGet(startKey, endKey, skiplistResults);
+    engines_[EngineType::RBTREE]->rangeGet(startKey, endKey, rbtreeResults);
+    results.insert(results.end(), skiplistResults.begin(), skiplistResults.end());
+    results.insert(results.end(), rbtreeResults.begin(), rbtreeResults.end());
+    std::sort(results.begin(), results.end(), [](const auto& a, const auto& b) {return a.first < b.first;});
+    return OperationResult::Ok();
 }
 
 OperationResult MultiEngineRouter::topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) {
@@ -245,7 +254,7 @@ OperationResult MultiEngineRouter::clear() {
             return result;
         }
     }
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     keyToEngine_.clear();
     return OperationResult::Ok();
 }
