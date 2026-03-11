@@ -22,6 +22,16 @@ public:
     HashTableEngine(const EngineConfig& config)
         : config_(config), in_transaction_(false) {}
 
+    // 计算当前内存使用量
+    size_t calculateMemoryUsage() const {
+        size_t usage = 0;
+        auto all_data = hash_table_.hs_getall();
+        for (const auto& pair : all_data) {
+            usage += pair.first.size() + pair.second.size();
+        }
+        return usage;
+    }
+
     // 基础CRUD操作
     OperationResult put(const std::string& key, const std::string& value) override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -33,7 +43,17 @@ public:
                                          "Key already exists: " + key);
         }
 
-        // 插入键值对（哈希表的insert会覆盖已存在的键，但我们已经检查过了）
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            size_t newUsage = currentUsage + key.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
+        }
+
+        // 插入键值对（哈希表的insert会覆盖已存在的键，已经检查过了）
         hash_table_.hs_insert(key, value);
         
         // 验证插入成功
@@ -75,6 +95,17 @@ public:
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
                                          "Key not found: " + key);
         }
+
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            size_t newUsage = currentUsage - existing_value.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
+        }
+
         hash_table_.hs_insert(key, value);
         
         // 验证更新成功
@@ -87,6 +118,22 @@ public:
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
         std::lock_guard<std::mutex> lock(mutex_);
+
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            std::string existing_value;
+            size_t existingSize = 0;
+            if (hash_table_.hs_search(key, existing_value)) {
+                existingSize = existing_value.size();
+            }
+            size_t newUsage = currentUsage - existingSize + key.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
+        }
+
         hash_table_.hs_insert(key, value);
         
         // 验证操作成功

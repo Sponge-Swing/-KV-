@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 #include <mutex>
-// TODO: 实现哈希函数
 // 小于等于n的最大质数
 int max_prime(int n);
 class MyHash {

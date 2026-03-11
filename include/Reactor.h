@@ -13,6 +13,7 @@
 #include <time.h>
 #include <string>
 #include <sys/epoll.h>
+#include "multi_engine_router.h"
 
 #define MAX_EVENTS 1024
 namespace kvstore {

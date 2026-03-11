@@ -1,6 +1,7 @@
 #include "./../include/Reactor.h"
 #include "./../include/protocol.h"
 #include "./../include/kvstore_engine.h"
+#include "./../include/multi_engine_router.h"
 #include <asm-generic/socket.h>
 #include <chrono>
 #include <cstdint>
@@ -141,18 +142,19 @@ int Acceptor::getFd() const {
     return listenFd_;
 }
 
-// 静态共享存储引擎
+// 静态共享多引擎路由器
 static std::shared_ptr<KVStoreEngine> getSharedEngine() {
     static std::shared_ptr<KVStoreEngine> sharedEngine;
     static std::once_flag initFlag;
     
     std::call_once(initFlag, []() {
-        EngineConfig config;
-        config.type = EngineType::SKIPLIST;
-        config.initialCapacity = 1024;
-        config.maxMemory = 0;
-        config.enablePersistence = false;
-        sharedEngine = EngineManager::getInstance().createEngine(EngineType::SKIPLIST, config);
+        RouterConfig config;
+        config.smallDataThreshold = 256;    // 小数据阈值 256 字节
+        config.mediumDataThreshold = 4096;  // 中等数据阈值 4096 字节
+        config.hashMaxEntries = 512;        // Hash 引擎最大条目数
+        config.skiplistMaxEntries = 128;    // SkipList 引擎最大条目数
+        config.enableAutoSwitch = true;     // 启用自动切换
+        sharedEngine = std::make_shared<MultiEngineRouter>(config);
     });
     
     return sharedEngine;
@@ -160,11 +162,11 @@ static std::shared_ptr<KVStoreEngine> getSharedEngine() {
 
 Connection::Connection(Reactor* reactor, int fd) 
     : fd_(fd), reactor_(reactor), state_(ConnectionState::CONNECTED) {
-        // 使用共享存储引擎实例
+        // 使用共享多引擎路由器
         engine_ = getSharedEngine();
         
-        // 创建协议管理器
-        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_));
+        // 创建协议管理器，使用路由器作为引擎接口
+        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_, false));
         
         // 注册到Reactor
         reactor_->registerHandler(fd_, this, EPOLLIN);
@@ -180,7 +182,7 @@ Connection::~Connection() {
 }
 
 void Connection::onRead() {
-    char buffer[4096];
+    char buffer[8192];
     ssize_t n = read(fd_, buffer, sizeof(buffer));
     if (n > 0) {
         readBuffer_.append(buffer, n);
@@ -200,9 +202,9 @@ void Connection::processRequest() {
     // 发送响应
     if (!response.empty()) {
         send(response);
+        // 清空缓冲区，因为协议解析器已经处理了所有完整的命令
+        readBuffer_.clear();
     }
-    // 清空缓冲区
-    readBuffer_.clear();
 }
 
 void Connection::onWrite() {
@@ -213,6 +215,12 @@ void Connection::onWrite() {
             if (writeBuffer_.empty()) {
                 // 写完后只监听读事件
                 reactor_->modifyHandler(fd_, EPOLLIN);
+            }
+        } else if (n < 0) {
+            // 处理写入错误
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                // 不是临时错误，关闭连接
+                onClose();
             }
         }
     }

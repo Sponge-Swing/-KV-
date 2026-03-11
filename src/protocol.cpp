@@ -34,7 +34,7 @@ ParseState ProtocolParser::parse(const char* data, size_t len, std::vector<Comma
                     pos++;
                 }
                 if (pos + 1 >= len || data[pos + 1] != '\n') {
-                    state_ = ParseState::ERROR;
+                    // 数据不完整，等待下一个包
                     return state_;
                 }
                 pos += 2; // 跳过 \r\n
@@ -56,21 +56,21 @@ ParseState ProtocolParser::parse(const char* data, size_t len, std::vector<Comma
             }
             
             case ParseState::WAITING_BULK_LENGTH: {
-                // 寻找批量字符串长度
+                // 寻找批量数据长度
                 if (data[pos] != '$') {
                     state_ = ParseState::ERROR;
                     return state_;
                 }
                 pos++;
                 
-                // 解析批量字符串长度
+                // 解析批量数据长度
                 std::string lenStr;
                 while (pos < len && data[pos] != '\r') {
                     lenStr += data[pos];
                     pos++;
                 }
                 if (pos + 1 >= len || data[pos + 1] != '\n') {
-                    state_ = ParseState::ERROR;
+                    // 数据不完整，等待下一个包
                     return state_;
                 }
                 pos += 2; // 跳过 \r\n
@@ -105,7 +105,7 @@ ParseState ProtocolParser::parse(const char* data, size_t len, std::vector<Comma
                 if (bulkDataReceived_ == bulkLength_) {
                     // 数据接收完成，检查是否有 \r\n
                     if (pos + 1 >= len || data[pos] != '\r' || data[pos + 1] != '\n') {
-                        state_ = ParseState::ERROR;
+                        // 数据不完整，等待下一个包
                         return state_;
                     }
                     pos += 2; // 跳过 \r\n
@@ -176,6 +176,20 @@ CommandRouter::CommandRouter(std::shared_ptr<KVStoreEngine> engine) : engine_(en
         const std::string& key = cmd.args[0];
         const std::string& value = cmd.args[1];
         auto result = engine.put(key, value);
+        if (result.success) {
+            return ResponseGenerator::generateSimpleString("OK");
+        } else {
+            return ResponseGenerator::generateError(result.message);
+        }
+    });
+    
+    registerCommand("UPSERT", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() != 2) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'UPSERT' command");
+        }
+        const std::string& key = cmd.args[0];
+        const std::string& value = cmd.args[1];
+        auto result = engine.upsert(key, value);
         if (result.success) {
             return ResponseGenerator::generateSimpleString("OK");
         } else {
@@ -293,12 +307,14 @@ std::string ResponseGenerator::generateNullArray() {
 }
 
 // 协议处理管理器实现
-ProtocolManager::ProtocolManager(std::shared_ptr<KVStoreEngine> engine) : 
-    router_(engine) {
-    // 创建AOF管理器
-    aofManager_ = std::unique_ptr<AOFManager>(new AOFManager("./data/aof.log"));
-    // 从AOF文件恢复数据
-    aofManager_->recover();
+ProtocolManager::ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence) : 
+    router_(engine), enablePersistence_(enablePersistence) {
+    // 只在启用持久化时创建AOF管理器
+    if (enablePersistence_) {
+        aofManager_ = std::unique_ptr<AOFManager>(new AOFManager("./data/aof.log"));
+        // 从AOF文件恢复数据
+        aofManager_->recover();
+    }
 }
 
 std::string ProtocolManager::processData(const std::string& data) {
@@ -318,8 +334,8 @@ std::string ProtocolManager::processData(const std::string& data) {
         // 处理命令
         response += router_.handleCommand(command);
         
-        // 记录写命令到AOF文件
-        if (command.name == "SET" || command.name == "DEL" || command.name == "UPDATE" || command.name == "UPSERT") {
+        // 只在启用持久化时记录写命令到AOF文件
+        if (enablePersistence_ && (command.name == "SET" || command.name == "DEL" || command.name == "UPDATE" || command.name == "UPSERT")) {
             // 构建AOF命令格式
             std::stringstream aofCmd;
             aofCmd << "*" << (command.args.size() + 1) << "\r\n";

@@ -16,6 +16,7 @@
 // kvstore_engine_skiplist.cpp - 跳表引擎
 // kvstore_engine_hash.cpp - 哈希表引擎
 // kvstore_engine_rbtree.cpp - 红黑树引擎
+
 // 存储引擎错误码
 enum class EngineErrorCode {
     SUCCESS = 0,
@@ -96,7 +97,6 @@ public:
     virtual ~KVStoreEngine() = default;
 
     // ==================== 基础CRUD操作 ====================
-
     // 插入键值对
     // 如果键已存在，返回错误
     virtual OperationResult put(const std::string& key, const std::string& value) = 0;

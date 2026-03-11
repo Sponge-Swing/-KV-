@@ -16,6 +16,16 @@ public:
     SkipListEngine(const EngineConfig& config) 
         : config_(config), in_transaction_(false) {}
 
+    // 计算当前内存使用量
+    size_t calculateMemoryUsage() const {
+        size_t usage = 0;
+        auto all_data = skip_list_.sl_getAll();
+        for (const auto& pair : all_data) {
+            usage += pair.first.size() + pair.second.size();
+        }
+        return usage;
+    }
+
     // 基础CRUD操作
     OperationResult put(const std::string& key, const std::string& value) override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -25,6 +35,16 @@ public:
         if (skip_list_.sl_search(key, existing_value)) {
             return OperationResult::Error(EngineErrorCode::ERR_DUPLICATE_KEY, 
                                          "Key already exists: " + key);
+        }
+
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            size_t newUsage = currentUsage + key.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
         }
         
         // 插入键值对（跳表的insert会覆盖已存在的键，但我们已经检查过了）
@@ -70,6 +90,16 @@ public:
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
                                          "Key not found: " + key);
         }
+
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            size_t newUsage = currentUsage - existing_value.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
+        }
         
         // 更新值（跳表的insert会覆盖已存在的键）
         skip_list_.sl_insert(key, value);
@@ -85,6 +115,21 @@ public:
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
         std::lock_guard<std::mutex> lock(mutex_);
+
+        // 检查内存限制
+        if (config_.maxMemory > 0) {
+            size_t currentUsage = calculateMemoryUsage();
+            std::string existing_value;
+            size_t existingSize = 0;
+            if (skip_list_.sl_search(key, existing_value)) {
+                existingSize = existing_value.size();
+            }
+            size_t newUsage = currentUsage - existingSize + key.size() + value.size();
+            if (newUsage > config_.maxMemory) {
+                return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
+                                             "Memory limit exceeded");
+            }
+        }
         
         // 跳表的insert会自动处理已存在的键
         skip_list_.sl_insert(key, value);

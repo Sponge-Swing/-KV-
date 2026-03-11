@@ -100,7 +100,7 @@ public:
 // 协议处理管理器
 class ProtocolManager {
 public:
-    ProtocolManager(std::shared_ptr<KVStoreEngine> engine);
+    ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence = false);
     ~ProtocolManager() = default;
 
     // 处理数据
@@ -111,6 +111,7 @@ private:
     CommandRouter router_;
     ResponseGenerator generator_;
     std::unique_ptr<AOFManager> aofManager_;
+    bool enablePersistence_;
 };
 
 } // namespace kvstore

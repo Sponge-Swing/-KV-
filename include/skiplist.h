@@ -6,6 +6,7 @@
 #include <vector>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 
 constexpr int MAX_LEVEL = 16;
 constexpr double P = 0.5;
@@ -27,6 +28,7 @@ private:
     int max_level_;
     int element_count_;
     mutable std::mutex mutex_;
+    mutable std::shared_mutex rw_mutex_;
     std::mt19937 rng_;
     
     int randomLevel();

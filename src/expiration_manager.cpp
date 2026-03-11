@@ -47,7 +47,7 @@ void HybridExpirationStrategy::stop() {
 ExpirationManager::ExpirationManager(IExpirationStrategy* strategy)
     : strategy_(strategy) {
     // 构造函数：初始化策略指针
-    // 注意：ExpirationManager 不拥有策略对象的所有权
+    // ExpirationManager 不拥有策略对象的所有权
 }
 
 ExpirationManager::~ExpirationManager() {
