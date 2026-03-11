@@ -4,7 +4,6 @@
 
 #include <vector>
 #include <list>
-#include <mutex>
 #include <atomic>
 #include <memory>
 #include <cstddef>
@@ -14,10 +13,10 @@
 namespace kvstore {
 
 enum class MemoryPoolLevel {
-    SMALL,      // 小块内存: 32B - 256B (HashTable 引擎)
-    MEDIUM,     // 中块内存: 256B - 4096B (SkipList 引擎)
-    LARGE,      // 大块内存: 4096B - 64KB (RBTree 引擎)
-    HUGE        // 超大块内存: > 64KB (特殊场景)
+    SMALL,
+    MEDIUM,
+    LARGE,
+    HUGE
 };
 
 struct MemoryBlock {
@@ -31,22 +30,22 @@ struct MemoryBlock {
 };
 
 struct PoolStats {
-    std::atomic<size_t> total_allocations{0};
-    std::atomic<size_t> total_deallocations{0};
-    std::atomic<size_t> current_memory_usage{0};
-    std::atomic<size_t> peak_memory_usage{0};
-    std::atomic<size_t> pool_hits{0};
-    std::atomic<size_t> pool_misses{0};
+    size_t total_allocations{0};
+    size_t total_deallocations{0};
+    size_t current_memory_usage{0};
+    size_t peak_memory_usage{0};
+    size_t pool_hits{0};
+    size_t pool_misses{0};
 };
 
 struct MemoryPoolConfig {
-    size_t small_block_size = 256;      // 小块大小
-    size_t medium_block_size = 4096;    // 中块大小
-    size_t large_block_size = 65536;    // 大块大小
-    size_t initial_pool_size = 1024;    // 初始池大小（块数）
-    size_t max_pool_size = 10000;       // 最大池大小
-    size_t growth_factor = 2;           // 扩展因子
-    bool enable_stats = true;           // 是否启用统计
+    size_t small_block_size = 256;
+    size_t medium_block_size = 4096;
+    size_t large_block_size = 65536;
+    size_t initial_pool_size = 1024;
+    size_t max_pool_size = 10000;
+    size_t growth_factor = 2;
+    bool enable_stats = true;
 };
 
 class MemoryPool {
@@ -57,18 +56,13 @@ private:
     std::vector<std::list<MemoryBlock*>> free_blocks_;
     std::vector<std::list<MemoryBlock*>> used_blocks_;
     
-    std::mutex small_mutex_;
-    std::mutex medium_mutex_;
-    std::mutex large_mutex_;
-    std::mutex huge_mutex_;
-    
-    std::atomic<bool> initialized_{false};
+    bool initialized_{false};
     
     static constexpr size_t BLOCK_SIZES[] = {
-        32, 64, 128, 256,           // SMALL
-        512, 1024, 2048, 4096,      // MEDIUM
-        8192, 16384, 32768, 65536,  // LARGE
-        131072, 262144, 524288      // HUGE
+        32, 64, 128, 256,
+        512, 1024, 2048, 4096,
+        8192, 16384, 32768, 65536,
+        131072, 262144, 524288
     };
     
     static constexpr int NUM_SIZE_CLASSES = 15;
@@ -89,16 +83,6 @@ private:
         return MemoryPoolLevel::HUGE;
     }
     
-    std::mutex& getMutexForLevel(MemoryPoolLevel level) {
-        switch (level) {
-            case MemoryPoolLevel::SMALL: return small_mutex_;
-            case MemoryPoolLevel::MEDIUM: return medium_mutex_;
-            case MemoryPoolLevel::LARGE: return large_mutex_;
-            case MemoryPoolLevel::HUGE: return huge_mutex_;
-        }
-        return small_mutex_;
-    }
-    
     MemoryBlock* allocateNewBlock(size_t size, MemoryPoolLevel level) {
         void* memory = ::operator new(size);
         if (!memory) {
@@ -111,7 +95,7 @@ private:
         if (config_.enable_stats) {
             stats_.current_memory_usage += size;
             if (stats_.current_memory_usage > stats_.peak_memory_usage) {
-                stats_.peak_memory_usage = stats_.current_memory_usage.load();
+                stats_.peak_memory_usage = stats_.current_memory_usage;
             }
         }
         
@@ -181,10 +165,6 @@ public:
         if (size == 0) return nullptr;
         
         int index = getSizeClassIndex(size);
-        MemoryPoolLevel level = getPoolLevel(size);
-        std::mutex& mutex = getMutexForLevel(level);
-        
-        std::lock_guard<std::mutex> lock(mutex);
         
         if (!free_blocks_[index].empty()) {
             MemoryBlock* block = free_blocks_[index].front();
@@ -204,6 +184,7 @@ public:
             stats_.pool_misses++;
         }
         
+        MemoryPoolLevel level = getPoolLevel(size);
         MemoryBlock* block = allocateNewBlock(BLOCK_SIZES[index], level);
         if (!block) return nullptr;
         
@@ -220,9 +201,6 @@ public:
         if (!ptr) return;
         
         for (int i = 0; i < NUM_SIZE_CLASSES; ++i) {
-            std::mutex& mutex = getMutexForLevel(getPoolLevel(BLOCK_SIZES[i]));
-            std::lock_guard<std::mutex> lock(mutex);
-            
             for (auto it = used_blocks_[i].begin(); it != used_blocks_[i].end(); ++it) {
                 if ((*it)->data == ptr) {
                     MemoryBlock* block = *it;
@@ -281,12 +259,12 @@ public:
     void getStats(size_t& total_alloc, size_t& total_dealloc, 
                   size_t& current_usage, size_t& peak_usage,
                   size_t& hits, size_t& misses) const {
-        total_alloc = stats_.total_allocations.load();
-        total_dealloc = stats_.total_deallocations.load();
-        current_usage = stats_.current_memory_usage.load();
-        peak_usage = stats_.peak_memory_usage.load();
-        hits = stats_.pool_hits.load();
-        misses = stats_.pool_misses.load();
+        total_alloc = stats_.total_allocations;
+        total_dealloc = stats_.total_deallocations;
+        current_usage = stats_.current_memory_usage;
+        peak_usage = stats_.peak_memory_usage;
+        hits = stats_.pool_hits;
+        misses = stats_.pool_misses;
     }
     
     void printStats() const {
@@ -323,12 +301,11 @@ public:
 
 class MemoryPoolManager {
 private:
-    std::shared_ptr<MemoryPool> small_pool_;   // HashTable 引擎专用
-    std::shared_ptr<MemoryPool> medium_pool_;  // SkipList 引擎专用
-    std::shared_ptr<MemoryPool> large_pool_;   // RBTree 引擎专用
+    std::shared_ptr<MemoryPool> small_pool_;
+    std::shared_ptr<MemoryPool> medium_pool_;
+    std::shared_ptr<MemoryPool> large_pool_;
     
     static std::shared_ptr<MemoryPoolManager> instance_;
-    static std::once_flag init_flag_;
     
     MemoryPoolManager() {
         MemoryPoolConfig small_config;
@@ -352,9 +329,9 @@ private:
 
 public:
     static std::shared_ptr<MemoryPoolManager> getInstance() {
-        std::call_once(init_flag_, []() {
+        if (!instance_) {
             instance_ = std::shared_ptr<MemoryPoolManager>(new MemoryPoolManager());
-        });
+        }
         return instance_;
     }
     
@@ -367,7 +344,7 @@ public:
             case MemoryPoolLevel::LARGE:
                 return large_pool_->alloc(size);
             case MemoryPoolLevel::HUGE:
-                return large_pool_->alloc(size);
+                return ::operator new(size);
         }
         return nullptr;
     }
@@ -381,20 +358,12 @@ public:
                 medium_pool_->free(ptr);
                 break;
             case MemoryPoolLevel::LARGE:
-            case MemoryPoolLevel::HUGE:
                 large_pool_->free(ptr);
                 break;
+            case MemoryPoolLevel::HUGE:
+                ::operator delete(ptr);
+                break;
         }
-    }
-    
-    std::shared_ptr<MemoryPool> getPool(MemoryPoolLevel level) {
-        switch (level) {
-            case MemoryPoolLevel::SMALL: return small_pool_;
-            case MemoryPoolLevel::MEDIUM: return medium_pool_;
-            case MemoryPoolLevel::LARGE:
-            case MemoryPoolLevel::HUGE: return large_pool_;
-        }
-        return nullptr;
     }
     
     void printAllStats() const {
@@ -417,41 +386,44 @@ public:
     using const_pointer = const T*;
     using reference = T&;
     using const_reference = const T&;
-    using size_type = std::size_t;
-    using difference_type = std::ptrdiff_t;
+    using size_type = size_t;
+    using difference_type = ptrdiff_t;
     
     template<typename U>
     struct rebind {
         using other = PoolAllocator<U>;
     };
     
-    PoolAllocator() : pool_(MemoryPoolManager::getInstance()) {}
+    PoolAllocator() noexcept = default;
     
     template<typename U>
-    PoolAllocator(const PoolAllocator<U>&) : pool_(MemoryPoolManager::getInstance()) {}
+    PoolAllocator(const PoolAllocator<U>&) noexcept {}
     
-    pointer allocate(size_type n, const void* = nullptr) {
+    pointer allocate(size_type n) {
+        auto pool = MemoryPoolManager::getInstance();
         size_t size = n * sizeof(T);
-        MemoryPoolLevel level;
         
+        MemoryPoolLevel level;
         if (size <= 256) level = MemoryPoolLevel::SMALL;
         else if (size <= 4096) level = MemoryPoolLevel::MEDIUM;
-        else level = MemoryPoolLevel::LARGE;
+        else if (size <= 65536) level = MemoryPoolLevel::LARGE;
+        else level = MemoryPoolLevel::HUGE;
         
-        void* ptr = pool_->alloc(size, level);
-        if (!ptr) throw std::bad_alloc();
+        void* ptr = pool->alloc(size, level);
         return static_cast<pointer>(ptr);
     }
     
     void deallocate(pointer p, size_type n) {
+        auto pool = MemoryPoolManager::getInstance();
         size_t size = n * sizeof(T);
-        MemoryPoolLevel level;
         
+        MemoryPoolLevel level;
         if (size <= 256) level = MemoryPoolLevel::SMALL;
         else if (size <= 4096) level = MemoryPoolLevel::MEDIUM;
-        else level = MemoryPoolLevel::LARGE;
+        else if (size <= 65536) level = MemoryPoolLevel::LARGE;
+        else level = MemoryPoolLevel::HUGE;
         
-        pool_->free(p, level);
+        pool->free(p, level);
     }
     
     template<typename U, typename... Args>
@@ -463,19 +435,16 @@ public:
     void destroy(U* p) {
         p->~U();
     }
-    
-private:
-    std::shared_ptr<MemoryPoolManager> pool_;
 };
 
 template<typename T, typename U>
-bool operator==(const PoolAllocator<T>&, const PoolAllocator<U>&) {
+bool operator==(const PoolAllocator<T>&, const PoolAllocator<U>&) noexcept {
     return true;
 }
 
 template<typename T, typename U>
-bool operator!=(const PoolAllocator<T>& a, const PoolAllocator<U>& b) {
-    return !(a == b);
+bool operator!=(const PoolAllocator<T>&, const PoolAllocator<U>&) noexcept {
+    return false;
 }
 
 }

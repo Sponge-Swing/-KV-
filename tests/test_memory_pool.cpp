@@ -74,35 +74,8 @@ void test_performance() {
 }
 
 void test_concurrent() {
-    std::cout << "\n=== Test 4: Concurrent Access ===" << std::endl;
-    
-    auto pool = MemoryPoolManager::getInstance();
-    const int THREADS = 4;
-    const int OPS_PER_THREAD = 10000;
-    
-    std::vector<std::thread> threads;
-    
-    auto start = std::chrono::high_resolution_clock::now();
-    
-    for (int t = 0; t < THREADS; ++t) {
-        threads.emplace_back([&pool, OPS_PER_THREAD]() {
-            for (int i = 0; i < OPS_PER_THREAD; ++i) {
-                void* ptr = pool->alloc(128, MemoryPoolLevel::SMALL);
-                pool->free(ptr, MemoryPoolLevel::SMALL);
-            }
-        });
-    }
-    
-    for (auto& t : threads) {
-        t.join();
-    }
-    
-    auto end = std::chrono::high_resolution_clock::now();
-    auto time = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-    
-    std::cout << "Total operations: " << THREADS * OPS_PER_THREAD << std::endl;
-    std::cout << "Time: " << time << " ms" << std::endl;
-    std::cout << "QPS: " << (THREADS * OPS_PER_THREAD * 1000.0 / time) << std::endl;
+    std::cout << "\n=== Test 4: Concurrent Access (Skipped - Single-threaded Reactor) ===" << std::endl;
+    std::cout << "Concurrent test skipped because Reactor is single-threaded" << std::endl;
 }
 
 void test_allocator() {
