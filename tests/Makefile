@@ -13,7 +13,8 @@ SRC = test_all.cpp
 OBJ = ../src/rbtree.o ../src/hash.o ../src/aof.o ../src/skiplist.o \
       ../src/kvstore_engine_skiplist.o ../src/kvstore_engine_hash.o ../src/kvstore_engine_rbtree.o \
       ../src/lazy_expiration.o ../src/periodic_expiration.o ../src/expiration_manager.o \
-      ../src/eviction_policy.o ../src/protocol.o ../src/Reactor.o ../src/multi_engine_router.o
+      ../src/eviction_policy.o ../src/protocol.o ../src/Reactor.o ../src/multi_engine_router.o \
+      ../src/memory_pool.o
 
 # 编译规则
 all: $(TEST_EXEC)

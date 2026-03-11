@@ -156,8 +156,8 @@ int main() {
     std::cout << "=== Focused Performance Test (100K) ===" << std::endl;
     
     // 测试配置 - 10万条数据测试
-    std::vector<int> clientCounts = {5};
-    std::vector<int> valueSizes = {128, 1024, 4096};
+    std::vector<int> clientCounts = {10};
+    std::vector<int> valueSizes = {64, 128, 256, 512, 1024, 4096};
     int operationsPerClient = 10000; // 5客户端 x 10000 = 100000 总操作
 
     for (int clientCount : clientCounts) {

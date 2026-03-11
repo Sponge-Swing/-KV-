@@ -1,4 +1,5 @@
 #include "./../include/myhash.h"
+#include "./../include/memory_pool.h"
 #include <endian.h>
 #include <iostream>
 #include <mutex>
@@ -6,16 +7,23 @@
 #include <utility>
 
 MyHash::MyHash()
-    : capacity_(1000000) ,element_count_(0){
-        table.resize(capacity_);
+    : capacity_(1000000), element_count_(0) {
+#if USE_MEMORY_POOL_IN_HASH
+    auto pool = kvstore::MemoryPoolManager::getInstance();
+    kvstore::PoolAllocator<PoolList> alloc;
+    for (int i = 0; i < capacity_; ++i) {
+        table.push_back(PoolList(alloc));
     }
+#else
+    table.resize(capacity_);
+#endif
+}
+
 unsigned int murMurHash(const void *key, int len) {
-    
     const unsigned int m = 0x5bd1e995;
     const int r = 24;
     const int seed = 97;
     unsigned int h = seed ^ len;
-    // Mix 4 bytes at a time into the hash
     const unsigned char *data = (const unsigned char *)key;
     while (len >= 4) {
         unsigned int k = *(unsigned int *)data;
@@ -27,7 +35,6 @@ unsigned int murMurHash(const void *key, int len) {
         data += 4;
         len -= 4;
     }
-    // Handle the last few bytes of the input array
     switch (len) {
     case 3:
         h ^= data[2] << 16;
@@ -37,54 +44,46 @@ unsigned int murMurHash(const void *key, int len) {
         h ^= data[0];
         h *= m;
     };
-    // Do a few final mixes of the hash to ensure the last few
-    // bytes are well-incorporated.
     h ^= h >> 13;
     h *= m;
     h ^= h >> 15;
     return h;
 }
+
 int MyHash::hash(const std::string& key) {
-    // 使用简单的字符串哈希算法
-//    size_t hash = 0;
-//    for (char c : key) {
-//        hash = hash * 31 + static_cast<size_t>(c);
-//    }
-//    return static_cast<int>(hash % capacity_);
-    // 使用 murMurHash
     unsigned int hash = murMurHash(key.c_str(), key.length());
     return static_cast<int>(hash % capacity_);
 }
 
 bool MyHash::hs_insert(const std::string& key, const std::string& value) {
-    //std::lock_guard<std::mutex> lock(mutex_);
     int index = MyHash::hash(key);
     auto& list = table[index];
-    // 检查key是否存在
-    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    
     for (auto& pair : list) {
-        if (pair.first == key) {
-            // 覆盖旧值
-            pair.second = value;
+        if (std::string(pair.first) == key) {
+            pair.second = PoolString(value.begin(), value.end());
             return true;
         }
     }
     
-    table[index].push_back(std::make_pair(key, value));
-    if (table[index].back() == std::make_pair(key, value)) {
-        element_count_++;
-        return true;
-    }
-    return false;
+#if USE_MEMORY_POOL_IN_HASH
+    PoolString pool_key(key.begin(), key.end());
+    PoolString pool_value(value.begin(), value.end());
+    list.push_back(std::make_pair(pool_key, pool_value));
+#else
+    list.push_back(std::make_pair(key, value));
+#endif
+    
+    element_count_++;
+    return true;
 }
 
 bool MyHash::hs_remove(const std::string& key) {
-    //std::lock_guard<std::mutex> lock(mutex_);
     int index = MyHash::hash(key);
     auto& list = table[index];
-    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    
     for (auto it = list.begin(); it != list.end(); ++it) {
-        if (it->first == key) {
+        if (std::string(it->first) == key) {
             list.erase(it);
             element_count_--;
             return true;
@@ -94,13 +93,12 @@ bool MyHash::hs_remove(const std::string& key) {
 }
 
 bool MyHash::hs_search(const std::string &key, std::string &value) {
-    //std::lock_guard<std::mutex> lock(mutex_);
-    int index  = MyHash::hash(key);
-    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    int index = MyHash::hash(key);
     auto& list = table[index];
-    for (auto it = list.begin(); it != list.end(); ++it) {
-        if (it->first == key) {
-            value = it->second;
+    
+    for (const auto& pair : list) {
+        if (std::string(pair.first) == key) {
+            value = std::string(pair.second.begin(), pair.second.end());
             return true;
         }
     }
@@ -108,43 +106,41 @@ bool MyHash::hs_search(const std::string &key, std::string &value) {
 }
 
 bool MyHash::hs_display() const {
-    //std::lock_guard<std::mutex> lock(mutex_);
-    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
-    
-    // 遍历哈希表的每个桶
-    for (size_t i = 0; i < table.size(); ++i) {
-        // 如果桶不为空，则打印桶中的元素
-        if (!table[i].empty()) {
+    for (int i = 0; i < capacity_; ++i) {
+        const auto& list = table[i];
+        if (!list.empty()) {
             std::cout << "Bucket " << i << ": ";
-            for (const auto& pair : table[i]) {
-                std::cout << "(" << pair.first << ", " << pair.second << ") " << std::endl;
+            for (const auto& pair : list) {
+                std::cout << "[" << std::string(pair.first) << ": " 
+                          << std::string(pair.second) << "] ";
             }
+            std::cout << std::endl;
         }
     }
     return true;
 }
 
 std::vector<std::pair<std::string, std::string>> MyHash::hs_getall() const {
-    //std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::pair<std::string, std::string>> result;
-    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
-    for (const auto& list : table) {
+    for (int i = 0; i < capacity_; ++i) {
+        const auto& list = table[i];
         for (const auto& pair : list) {
-            result.push_back(pair);
+            result.push_back(std::make_pair(
+                std::string(pair.first.begin(), pair.first.end()),
+                std::string(pair.second.begin(), pair.second.end())
+            ));
         }
     }
     return result;
 }
 
-int MyHash::hs_size() const{
+int MyHash::hs_size() const {
     return element_count_;
 }
 
 void MyHash::hs_clear() {
-    //std::lock_guard<std::mutex> lock(mutex_);
-    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
-    for (auto& list : table) {
-        list.clear();
+    for (int i = 0; i < capacity_; ++i) {
+        table[i].clear();
     }
     element_count_ = 0;
 }

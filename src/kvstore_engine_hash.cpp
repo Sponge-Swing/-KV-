@@ -1,5 +1,12 @@
 #include "./../include/kvstore_engine.h"
 #include "./../include/myhash.h"
+
+#define USE_MEMORY_POOL 1
+
+#if USE_MEMORY_POOL
+#include "./../include/memory_pool.h"
+#endif
+
 #include <cstddef>
 #include <fstream>
 #include <algorithm>
@@ -18,12 +25,20 @@ private:
     HashTable hash_table_; // 哈希数据结构
     EngineConfig config_;   // 存储引擎配置
     bool in_transaction_;   // 是否在事务中
+    
+#if USE_MEMORY_POOL
+    std::shared_ptr<kvstore::MemoryPoolManager> memory_pool_;
+#endif
     std::vector<std::pair<std::string, std::string>> transaction_backup_;   // 事务备份数据
     //mutable std::mutex mutex_;
     mutable std::shared_mutex rw_mutex_;
 public:
     HashTableEngine(const EngineConfig& config)
-        : config_(config), in_transaction_(false) {}
+        : config_(config), in_transaction_(false) {
+#if USE_MEMORY_POOL
+        memory_pool_ = kvstore::MemoryPoolManager::getInstance();
+#endif
+    }
 
     // 计算当前内存使用量
     size_t calculateMemoryUsage() const {

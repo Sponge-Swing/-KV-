@@ -409,9 +409,6 @@ public:
     }
 };
 
-std::shared_ptr<MemoryPoolManager> MemoryPoolManager::instance_ = nullptr;
-std::once_flag MemoryPoolManager::init_flag_;
-
 template<typename T>
 class PoolAllocator {
 public:
