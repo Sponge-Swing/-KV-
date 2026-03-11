@@ -1,7 +1,7 @@
 # Makefile for KVStore tests
 
 CXX = g++
-CXXFLAGS = -std=c++11 -Wall -Wextra -O2 -I../include -pthread
+CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -I../include -pthread
 
 # 目标文件
 TEST_EXEC = test_all

@@ -2,7 +2,7 @@
 
 # Compiler settings
 CXX = g++
-CXXFLAGS = -std=c++11 -Wall -Wextra -O2 -Iinclude -pthread
+CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Iinclude -pthread
 
 # Project structure
 SRC_DIR = src

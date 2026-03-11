@@ -2,6 +2,7 @@
 #include "./../include/skiplist.h"
 #include <fstream>
 #include <algorithm>
+#include <shared_mutex>
 
 // SkipListEngine 实现
 class SkipListEngine : public KVStoreEngine {
@@ -10,7 +11,8 @@ private:
     EngineConfig config_;   // 存储引擎配置
     bool in_transaction_;   // 是否在事务中
     std::vector<std::pair<std::string, std::string>> transaction_backup_; // 事务备份数据
-    mutable std::mutex mutex_;  // 互斥锁，保护跳表数据结构
+    //mutable std::mutex mutex_;  // 互斥锁，保护跳表数据结构
+    mutable std::shared_mutex rw_mutex_;
 
 public:
     SkipListEngine(const EngineConfig& config) 
@@ -28,7 +30,7 @@ public:
 
     // 基础CRUD操作
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         // 检查键是否已存在
         std::string existing_value;
@@ -60,7 +62,7 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         if (skip_list_.sl_search(key, value)) {
             return OperationResult::Ok();
@@ -71,7 +73,7 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         if (skip_list_.sl_remove(key)) {
             return OperationResult::Ok();
@@ -82,7 +84,7 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         // 检查键是否存在
         std::string existing_value;
@@ -114,7 +116,7 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
 
         // 检查内存限制
         if (config_.maxMemory > 0) {
@@ -145,14 +147,14 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         std::string value;
         return skip_list_.sl_search(key, value);
     }
 
     // 批量操作
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         // 全部失败或者全部成功
         for (const auto& pair : keyValuePairs) {
@@ -172,7 +174,7 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         results.clear();
         for (const auto& key : keys) {
@@ -186,7 +188,7 @@ public:
     }
 
     OperationResult batchRemove(const std::vector<std::string>& keys) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         for (const auto& key : keys) {
             skip_list_.sl_remove(key);
@@ -198,7 +200,7 @@ public:
     // 范围查询
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         results.clear();
         auto all_data = skip_list_.sl_getAll();
@@ -213,7 +215,7 @@ public:
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         results.clear();
         auto all_data = skip_list_.sl_getAll();
@@ -228,7 +230,7 @@ public:
 
     // 事务管理
     OperationResult beginTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -243,7 +245,7 @@ public:
     }
     // 提交事务
     OperationResult commitTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -257,7 +259,7 @@ public:
     }
 
     OperationResult rollbackTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -282,13 +284,13 @@ public:
     }
 
     bool isInTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return in_transaction_;
     }
 
     // 统计与监控
     EngineStats getStats() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         EngineStats stats;
         stats.totalKeys = skip_list_.sl_size();
@@ -300,17 +302,17 @@ public:
     }
 
     size_t size() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return skip_list_.sl_size();
     }
 
     bool isEmpty() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return skip_list_.sl_size() == 0;
     }
 
     OperationResult clear() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         
         // 清空所有数据
         skip_list_.sl_clear();
@@ -320,7 +322,8 @@ public:
 
     // 持久化
     OperationResult save(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         std::ofstream file(path);
         if (!file.is_open()) {
@@ -340,7 +343,7 @@ public:
     }
 
     OperationResult load(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -411,14 +414,14 @@ public:
     // 元数据处理
     // TODO: 可以扩展元数据来存储引擎的运行状态
     std::map<std::string, std::string> getMetadata() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         return config_.persistencePath.empty() ? 
                std::map<std::string, std::string>() : 
                std::map<std::string, std::string>{{"persistencePath", config_.persistencePath}};
     }
 
     OperationResult setMetadata(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         if (key == "persistencePath") {
             config_.persistencePath = value;
         }
@@ -450,12 +453,14 @@ static SkipListEngineRegistrar skipListEngineRegistrar;
 
 // EngineManager 实现
 void EngineManager::registerFactory(EngineType type, std::unique_ptr<EngineFactory> factory) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
     factories_[type] = std::move(factory);
 }
 
 std::unique_ptr<KVStoreEngine> EngineManager::createEngine(EngineType type, const EngineConfig& config) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
     auto it = factories_.find(type);
     if (it == factories_.end()) {
         throw EngineException(EngineErrorCode::ERR_UNKNOWN, "Engine type not supported");
@@ -464,7 +469,8 @@ std::unique_ptr<KVStoreEngine> EngineManager::createEngine(EngineType type, cons
 }
 
 std::vector<EngineType> EngineManager::getSupportedEngines() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
     std::vector<EngineType> engines;
     for (const auto& pair : factories_) {
         engines.push_back(pair.first);
@@ -473,6 +479,7 @@ std::vector<EngineType> EngineManager::getSupportedEngines() {
 }
 
 bool EngineManager::isEngineSupported(EngineType type) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
     return factories_.find(type) != factories_.end();
 }

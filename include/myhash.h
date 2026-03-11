@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include <shared_mutex>
 // 小于等于n的最大质数
 int max_prime(int n);
 class MyHash {
@@ -13,6 +14,7 @@ private:
   std::vector<std::list<std::pair<std::string, std::string>>> table;
   int capacity_;
   mutable std::mutex mutex_;
+  mutable std::shared_mutex rw_mutex_;
   int element_count_;
 
 public:

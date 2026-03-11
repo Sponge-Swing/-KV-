@@ -18,10 +18,11 @@ int MyHash::hash(const std::string& key) {
     return static_cast<int>(hash % capacity_);
 }
 bool MyHash::hs_insert(const std::string& key, const std::string& value) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     int index = MyHash::hash(key);
     auto& list = table[index];
     // 检查key是否存在
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     for (auto& pair : list) {
         if (pair.first == key) {
             // 覆盖旧值
@@ -29,7 +30,7 @@ bool MyHash::hs_insert(const std::string& key, const std::string& value) {
             return true;
         }
     }
-
+    
     table[index].push_back(std::make_pair(key, value));
     if (table[index].back() == std::make_pair(key, value)) {
         element_count_++;
@@ -39,9 +40,10 @@ bool MyHash::hs_insert(const std::string& key, const std::string& value) {
 }
 
 bool MyHash::hs_remove(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     int index = MyHash::hash(key);
     auto& list = table[index];
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     for (auto it = list.begin(); it != list.end(); ++it) {
         if (it->first == key) {
             list.erase(it);
@@ -55,6 +57,7 @@ bool MyHash::hs_remove(const std::string& key) {
 bool MyHash::hs_search(const std::string &key, std::string &value) {
     std::lock_guard<std::mutex> lock(mutex_);
     int index  = MyHash::hash(key);
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     auto& list = table[index];
     for (auto it = list.begin(); it != list.end(); ++it) {
         if (it->first == key) {
@@ -66,7 +69,8 @@ bool MyHash::hs_search(const std::string &key, std::string &value) {
 }
 
 bool MyHash::hs_display() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     
     // 遍历哈希表的每个桶
     for (size_t i = 0; i < table.size(); ++i) {
@@ -82,8 +86,9 @@ bool MyHash::hs_display() const {
 }
 
 std::vector<std::pair<std::string, std::string>> MyHash::hs_getall() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::pair<std::string, std::string>> result;
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     for (const auto& list : table) {
         for (const auto& pair : list) {
             result.push_back(pair);
@@ -97,7 +102,8 @@ int MyHash::hs_size() const{
 }
 
 void MyHash::hs_clear() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     for (auto& list : table) {
         list.clear();
     }

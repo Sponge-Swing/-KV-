@@ -2,6 +2,7 @@
 #include "./../include/rbtree.h"
 #include <fstream>
 #include <mutex>
+#include <shared_mutex>
 #include <vector>
 
 // RBTreeEngine 实现
@@ -12,6 +13,7 @@ private:
     bool in_transaction_;   // 是否在事务中
     std::vector<std::pair<std::string, std::string>> transaction_backup_; // 事务备份数据
     mutable std::mutex mutex_;  // 互斥锁
+    mutable std::shared_mutex rw_mutex_;  // 读写互斥锁
 
 public:
     RBTreeEngine(const EngineConfig& config) 
@@ -19,7 +21,8 @@ public:
 
     // 基础CRUD操作
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         // 检查键是否已存在
         std::string existing_value;
@@ -41,7 +44,8 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         
         if (rb_tree_.rb_search(key, value)) {
             return OperationResult::Ok();
@@ -52,7 +56,8 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         if (rb_tree_.rb_remove(key)) {
             return OperationResult::Ok();
@@ -63,7 +68,8 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         // 检查键是否存在
         std::string existing_value;
@@ -86,7 +92,8 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         // 检查键是否存在
         std::string existing_value;
@@ -108,14 +115,16 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         std::string value;
         return rb_tree_.rb_search(key, value);
     }
 
     // 批量操作
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         // 全部失败或者全部成功
         for (const auto& pair : keyValuePairs) {
@@ -135,7 +144,8 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         results.clear();
         
         for (const auto& key : keys) {
@@ -149,7 +159,8 @@ public:
     }
 
     OperationResult batchRemove(const std::vector<std::string>& keys) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         for (const auto& key : keys) {
             rb_tree_.rb_remove(key);
@@ -161,13 +172,16 @@ public:
     // 范围查询（红黑树是有序的，支持范围查询）
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        results.clear();
         rb_tree_.rangeGet(startKey, endKey, results);
         return OperationResult::Ok();
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         results.clear();
         rb_tree_.getAll(results);
         if (results.size() > n) {
@@ -178,7 +192,8 @@ public:
 
     // 事务管理
     OperationResult beginTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -193,7 +208,8 @@ public:
     }
 
     OperationResult commitTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -207,7 +223,8 @@ public:
     }
 
     OperationResult rollbackTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -228,13 +245,14 @@ public:
     }
 
     bool isInTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return in_transaction_;
     }
 
     // 统计与监控
     EngineStats getStats() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         EngineStats stats;
         stats.totalKeys = rb_tree_.size();
         stats.totalMemory = stats.totalKeys * 57;  // 估算每个节点大小
@@ -242,25 +260,26 @@ public:
     }
 
     size_t size() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return rb_tree_.size();
     }
 
     bool isEmpty() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return rb_tree_.size() == 0;
     }
 
     OperationResult clear() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         rb_tree_.clear();
         return OperationResult::Ok();
     }
 
     // 持久化
     OperationResult save(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
-        
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         std::ofstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -278,8 +297,8 @@ public:
     }
 
     OperationResult load(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
-        
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         std::ifstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -343,14 +362,16 @@ public:
 
     // 元数据处理
     std::map<std::string, std::string> getMetadata() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         return config_.persistencePath.empty() ? 
                std::map<std::string, std::string>() : 
                std::map<std::string, std::string>{{"persistencePath", config_.persistencePath}};
     }
 
     OperationResult setMetadata(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         if (key == "persistencePath") {
             config_.persistencePath = value;
         }

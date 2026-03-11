@@ -153,12 +153,12 @@ void clientTest(int clientId, int operations, int valueSize, int& successCount, 
 }
 
 int main() {
-    std::cout << "=== Focused Performance Test ===" << std::endl;
+    std::cout << "=== Focused Performance Test (100K) ===" << std::endl;
     
-    // 测试配置
-    std::vector<int> clientCounts = {5, 10};
+    // 测试配置 - 10万条数据测试
+    std::vector<int> clientCounts = {10};
     std::vector<int> valueSizes = {128, 1024, 4096};
-    int operationsPerClient = 100;
+    int operationsPerClient = 10000; // 10客户端 x 10000 = 100000 总操作
 
     for (int clientCount : clientCounts) {
         for (int valueSize : valueSizes) {

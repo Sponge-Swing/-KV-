@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,7 +18,8 @@ private:
     EngineConfig config_;   // 存储引擎配置
     bool in_transaction_;   // 是否在事务中
     std::vector<std::pair<std::string, std::string>> transaction_backup_;   // 事务备份数据
-    mutable std::mutex mutex_;
+    //mutable std::mutex mutex_;
+    mutable std::shared_mutex rw_mutex_;
 public:
     HashTableEngine(const EngineConfig& config)
         : config_(config), in_transaction_(false) {}
@@ -34,7 +36,7 @@ public:
 
     // 基础CRUD操作
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         // 检查键是否存在
         std::string existing_value;
@@ -66,7 +68,7 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         if (hash_table_.hs_search(key, value)) {
             return OperationResult::Ok();
@@ -77,7 +79,7 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         if (hash_table_.hs_remove(key)) {
             return OperationResult::Ok();
@@ -88,7 +90,7 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         std::string existing_value;
         if (!hash_table_.hs_search(key, existing_value)) {
@@ -117,7 +119,7 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         // 检查内存限制
         if (config_.maxMemory > 0) {
@@ -146,13 +148,13 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         std::string value;
         return hash_table_.hs_search(key, value);
     }
 
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         for (const auto& pair : keyValuePairs) {
             std::string existing_value;
@@ -170,7 +172,7 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override{
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         results.clear();
         for (const auto& key : keys) {
             std::string value;
@@ -181,7 +183,7 @@ public:
         return OperationResult::Ok();
     }
     OperationResult batchRemove(const std::vector<std::string> & keys) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         for (const auto& key : keys) {
             hash_table_.hs_remove(key);
         }
@@ -190,7 +192,7 @@ public:
 
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         results.clear();
         auto all_data = hash_table_.hs_getall();
         for (const auto& pair : all_data) {
@@ -202,7 +204,7 @@ public:
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         results.clear();
         auto all_data = hash_table_.hs_getall();
         size_t count = std::min(n, all_data.size());
@@ -212,7 +214,7 @@ public:
         return OperationResult::Ok();
     }
     OperationResult beginTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -225,7 +227,7 @@ public:
         return OperationResult::Ok();
     }
     OperationResult commitTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
 
         in_transaction_ = false;
         transaction_backup_.clear();
@@ -233,7 +235,7 @@ public:
         return OperationResult::Ok();
     }
     OperationResult rollbackTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        ////std::lock_guard<std::mutex> lock(mutex_);
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
                                          "Not in transaction");
@@ -250,11 +252,11 @@ public:
     }
 
     bool isInTransaction() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return in_transaction_;
     }
     EngineStats getStats() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         EngineStats stats;
         stats.totalKeys = hash_table_.hs_size();
         stats.totalMemory = stats.totalKeys * 57;
@@ -262,16 +264,16 @@ public:
     }
 
     size_t size() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return hash_table_.hs_size();
     }
      bool isEmpty() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         return hash_table_.hs_size() == 0;
      }
 
      OperationResult clear() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         auto all_data = hash_table_.hs_getall();
         for (const auto& pair : all_data) {
             hash_table_.hs_remove(pair.first);
@@ -280,7 +282,7 @@ public:
      }
 
      OperationResult save(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         std::ofstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -295,7 +297,7 @@ public:
      }
 
      OperationResult load(const std::string& path) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
         std::ifstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -354,13 +356,14 @@ public:
         return OperationResult::Ok();
      }
      std::map<std::string, std::string> getMetadata() override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::shared_lock<std::shared_mutex> lock(rw_mutex_);
         return config_.persistencePath.empty() ? 
                std::map<std::string, std::string>() : 
                std::map<std::string, std::string>{{"persistencePath", config_.persistencePath}};
      }
      OperationResult setMetadata(const std::string& key, const std::string& value) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        //std::lock_guard<std::mutex> lock(mutex_);
+        //std::unique_lock<std::shared_mutex> lock(rw_mutex_);
         if (key == "persistencePath") {
             config_.persistencePath = value;
         }

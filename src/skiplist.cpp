@@ -26,7 +26,7 @@ int SkipList::randomLevel() {
 
 bool SkipList::sl_insert(const std::string& key, const std::string& value) {
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     std::vector<std::shared_ptr<SkipListNode>> update(MAX_LEVEL+1);
     auto current = head_;
     for (int i = max_level_; i >= 0; i--) {
@@ -66,7 +66,7 @@ bool SkipList::sl_insert(const std::string& key, const std::string& value) {
 
 bool SkipList::sl_search(const std::string& key, std::string& value) const{
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     // 自顶向下查找键值对
     auto current = head_;
     for (int i = max_level_; i >= 0 ; i--) {
@@ -84,7 +84,7 @@ bool SkipList::sl_search(const std::string& key, std::string& value) const{
 
 bool SkipList::sl_remove(const std::string& key) {
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     std::vector<std::shared_ptr<SkipListNode>> update(MAX_LEVEL+1);
     auto current = head_;
     for (int i = max_level_; i >= 0; i--) {
@@ -114,7 +114,7 @@ bool SkipList::sl_remove(const std::string& key) {
 
 void SkipList::sl_display() const {
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     for (int i = 0; i <= max_level_; i++) {
         std::cout << "LEVLE " << i << ": ";
         auto node = head_->forward[i];
@@ -132,7 +132,7 @@ int SkipList::sl_size() const {
 
 std::vector<std::pair<std::string, std::string>> SkipList::sl_getAll() const {
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::shared_lock<std::shared_mutex> rw_lock(rw_mutex_);
     std::vector<std::pair<std::string, std::string>> result;
     auto node = head_->forward[0];
     while (node != nullptr) {
@@ -144,7 +144,7 @@ std::vector<std::pair<std::string, std::string>> SkipList::sl_getAll() const {
 
 void SkipList::sl_clear() {
     //std::lock_guard<std::mutex> lock(mutex_);
-    std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
+    //std::unique_lock<std::shared_mutex> rw_lock(rw_mutex_);
     // 重置头节点的所有层指针
     for (int i = 0; i <= max_level_; i++) {
         head_->forward[i] = nullptr;

@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 // TODO: 尝试使用模板来完成各个引擎
 
 // kvstore_engine.h - 完整的接口定义
@@ -93,6 +94,8 @@ struct EngineStats {
 
 // 存储引擎接口基类
 class KVStoreEngine {
+private:
+    mutable std::shared_mutex rw_mutex_;
 public:
     virtual ~KVStoreEngine() = default;
 
@@ -254,6 +257,7 @@ private:
 
     std::map<EngineType, std::unique_ptr<EngineFactory>> factories_;
     std::mutex mutex_;
+    std::shared_mutex rw_mutex_;
 };
 
 // 引擎类型转换工具
