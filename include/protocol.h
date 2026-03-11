@@ -101,6 +101,7 @@ public:
 class ProtocolManager {
 public:
     ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence = false);
+    ProtocolManager(std::shared_ptr<KVStoreEngine> engine, std::shared_ptr<AOFManager> sharedAOF);
     ~ProtocolManager() = default;
 
     // 处理数据
@@ -110,7 +111,7 @@ private:
     ProtocolParser parser_;
     CommandRouter router_;
     ResponseGenerator generator_;
-    std::unique_ptr<AOFManager> aofManager_;
+    std::shared_ptr<AOFManager> aofManager_;
     bool enablePersistence_;
 };
 

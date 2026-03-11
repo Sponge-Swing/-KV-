@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <atomic>
 // TODO: 尝试使用模板来完成各个引擎
 
 // kvstore_engine.h - 完整的接口定义

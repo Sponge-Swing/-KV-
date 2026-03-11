@@ -14,6 +14,7 @@ typedef MyHash HashTable;
 // HashEngine 实现
 class HashTableEngine : public KVStoreEngine {
 private:
+    std::atomic<size_t> current_memory_{0};
     HashTable hash_table_; // 哈希数据结构
     EngineConfig config_;   // 存储引擎配置
     bool in_transaction_;   // 是否在事务中
@@ -26,12 +27,7 @@ public:
 
     // 计算当前内存使用量
     size_t calculateMemoryUsage() const {
-        size_t usage = 0;
-        auto all_data = hash_table_.hs_getall();
-        for (const auto& pair : all_data) {
-            usage += pair.first.size() + pair.second.size();
-        }
-        return usage;
+        return current_memory_;
     }
 
     // 基础CRUD操作
@@ -44,11 +40,11 @@ public:
             return OperationResult::Error(EngineErrorCode::ERR_DUPLICATE_KEY,
                                          "Key already exists: " + key);
         }
-
+        size_t currentUsage = calculateMemoryUsage();
+        size_t newUsage = currentUsage + key.size() + value.size();
         // 检查内存限制
         if (config_.maxMemory > 0) {
-            size_t currentUsage = calculateMemoryUsage();
-            size_t newUsage = currentUsage + key.size() + value.size();
+
             if (newUsage > config_.maxMemory) {
                 return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
                                              "Memory limit exceeded");
@@ -60,6 +56,7 @@ public:
         
         // 验证插入成功
         if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
+            current_memory_ = newUsage;
             return OperationResult::Ok();
         }
 
@@ -82,6 +79,9 @@ public:
         ////std::lock_guard<std::mutex> lock(mutex_);
 
         if (hash_table_.hs_remove(key)) {
+            std::string value;
+            hash_table_.hs_search(key, value);
+            current_memory_ -= (key.size() + value.size());
             return OperationResult::Ok();
         }
 
@@ -98,10 +98,11 @@ public:
                                          "Key not found: " + key);
         }
 
+        size_t currentUsage = calculateMemoryUsage();
+        size_t newUsage = currentUsage - existing_value.size() + value.size();
         // 检查内存限制
         if (config_.maxMemory > 0) {
-            size_t currentUsage = calculateMemoryUsage();
-            size_t newUsage = currentUsage - existing_value.size() + value.size();
+
             if (newUsage > config_.maxMemory) {
                 return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
                                              "Memory limit exceeded");
@@ -112,6 +113,7 @@ public:
         
         // 验证更新成功
         if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
+            current_memory_ = newUsage;
             return OperationResult::Ok();
         }
         return OperationResult::Error(EngineErrorCode::ERR_UNKNOWN, 
@@ -120,7 +122,7 @@ public:
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
-
+        size_t newUsage = 0;
         // 检查内存限制
         if (config_.maxMemory > 0) {
             size_t currentUsage = calculateMemoryUsage();
@@ -129,7 +131,7 @@ public:
             if (hash_table_.hs_search(key, existing_value)) {
                 existingSize = existing_value.size();
             }
-            size_t newUsage = currentUsage - existingSize + key.size() + value.size();
+            newUsage = currentUsage - existingSize + key.size() + value.size();
             if (newUsage > config_.maxMemory) {
                 return OperationResult::Error(EngineErrorCode::ERR_MEMORY,
                                              "Memory limit exceeded");
@@ -141,6 +143,7 @@ public:
         // 验证操作成功
         std::string existing_value;
         if (hash_table_.hs_search(key, existing_value) && existing_value == value) {
+            current_memory_ = newUsage;
             return OperationResult::Ok();
         }
         return OperationResult::Error(EngineErrorCode::ERR_UNKNOWN, 
@@ -165,6 +168,7 @@ public:
         }
         for (const auto& pair : keyValuePairs) {
             hash_table_.hs_insert(pair.first, pair.second);
+            current_memory_ += pair.first.size() + pair.second.size();
         }
 
         return OperationResult::Ok();
@@ -185,6 +189,9 @@ public:
     OperationResult batchRemove(const std::vector<std::string> & keys) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
         for (const auto& key : keys) {
+            std::string value;
+            hash_table_.hs_search(key, value);
+            current_memory_ -= key.size() + value.size();
             hash_table_.hs_remove(key);
         }
         return OperationResult::Ok();

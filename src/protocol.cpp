@@ -311,13 +311,17 @@ ProtocolManager::ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool ena
     router_(engine), enablePersistence_(enablePersistence) {
     // 只在启用持久化时创建AOF管理器
     if (enablePersistence_) {
-        aofManager_ = std::unique_ptr<AOFManager>(new AOFManager("./data/aof.log"));
+        aofManager_ = std::make_shared<AOFManager>("./data/aof.log");
         aofManager_->set_sync_policy(AOFManager::SyncPolicy::BATCH);
         aofManager_->set_batch_size(500);
         aofManager_->set_flush_interval(1000);
         // 从AOF文件恢复数据
         aofManager_->recover();
     }
+}
+
+ProtocolManager::ProtocolManager(std::shared_ptr<KVStoreEngine> engine, std::shared_ptr<AOFManager> sharedAOF) 
+    : router_(engine), aofManager_(sharedAOF), enablePersistence_(sharedAOF != nullptr) {
 }
 
 std::string ProtocolManager::processData(const std::string& data) {

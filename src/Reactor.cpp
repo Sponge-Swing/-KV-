@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -159,14 +160,24 @@ static std::shared_ptr<KVStoreEngine> getSharedEngine() {
     
     return sharedEngine;
 }
-
+// 共享AOF管理器
+static std::shared_ptr<AOFManager> getSharedAOFManager() {
+    static std::shared_ptr<AOFManager> sharedAOF;
+    static std::once_flag initFlag;
+    std::call_once(initFlag, [](){
+        sharedAOF = std::make_shared<AOFManager>("./data/aof.log");
+    });
+    return sharedAOF;
+}
 Connection::Connection(Reactor* reactor, int fd) 
     : fd_(fd), reactor_(reactor), state_(ConnectionState::CONNECTED) {
         // 使用共享多引擎路由器
         engine_ = getSharedEngine();
         
+        // TODO:使用连接池复用 ProtocalManager，共享引擎实例
+        // 这里不采用连接池，是因为Reactor是单线程
         // 创建协议管理器，使用路由器作为引擎接口
-        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_, true));
+        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_, getSharedAOFManager()));
         
         // 注册到Reactor
         reactor_->registerHandler(fd_, this, EPOLLIN);

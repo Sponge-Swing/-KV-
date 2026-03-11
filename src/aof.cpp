@@ -54,7 +54,7 @@ void AOFManager::batch_sync_to_disk() {
         cv_.wait_for(lock, std::chrono::milliseconds(flush_interval_),
             [this] { return !write_buffer_.empty() || !running_; });
         
-        if (!write_buffer_.empty()) {
+        while (!write_buffer_.empty()) {
             batch.push_back(std::move(write_buffer_.front()));
             write_buffer_.pop();
         }
