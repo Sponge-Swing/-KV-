@@ -166,7 +166,7 @@ Connection::Connection(Reactor* reactor, int fd)
         engine_ = getSharedEngine();
         
         // 创建协议管理器，使用路由器作为引擎接口
-        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_, false));
+        protocolManager_ = std::unique_ptr<ProtocolManager>(new ProtocolManager(engine_, true));
         
         // 注册到Reactor
         reactor_->registerHandler(fd_, this, EPOLLIN);
