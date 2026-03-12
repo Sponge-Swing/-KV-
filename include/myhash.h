@@ -14,7 +14,7 @@
 #include <vector>
 #include <mutex>
 #include <shared_mutex>
-
+// 小于等于n的最大质数
 int max_prime(int n);
 
 class MyHash {
