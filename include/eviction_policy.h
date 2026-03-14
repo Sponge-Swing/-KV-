@@ -43,7 +43,7 @@ private:
     
     std::list<std::string> lruList_;
     std::unordered_map<std::string, Node> keyMap_;
-    mutable std::mutex mutex_;
+    //mutable std::mutex mutex_;
     std::function<void(const std::string&)> evictionCallback_;
     
 public:
@@ -72,7 +72,7 @@ private:
     };
     
     std::unordered_map<std::string, LFUNode> keyMap_;
-    mutable std::mutex mutex_;
+    //mutable std::mutex mutex_;
     std::function<void(const std::string&)> evictionCallback_;
     
 public:

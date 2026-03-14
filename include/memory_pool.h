@@ -13,39 +13,39 @@
 namespace kvstore {
 
 enum class MemoryPoolLevel {
-    SMALL,
-    MEDIUM,
-    LARGE,
-    HUGE
+    SMALL,   // 小内存：≤ 256 字节
+    MEDIUM,  // 中等内存：≤ 4KB
+    LARGE,   // 大内存：≤ 64KB
+    HUGE     // 超大内存：> 64KB
 };
 
 struct MemoryBlock {
-    void* data;
-    size_t size;
-    bool in_use;
-    MemoryPoolLevel level;
+    void* data;              // 内存块数据指针
+    size_t size;             // 内存块大小
+    bool in_use;             // 是否正在使用
+    MemoryPoolLevel level;   // 所属内存池级别
     
     MemoryBlock(void* d, size_t s, MemoryPoolLevel l) 
         : data(d), size(s), in_use(false), level(l) {}
 };
 
 struct PoolStats {
-    size_t total_allocations{0};
-    size_t total_deallocations{0};
-    size_t current_memory_usage{0};
-    size_t peak_memory_usage{0};
-    size_t pool_hits{0};
-    size_t pool_misses{0};
+    size_t total_allocations{0};      // 总分配次数
+    size_t total_deallocations{0};    // 总释放次数
+    size_t current_memory_usage{0};   // 当前内存使用量
+    size_t peak_memory_usage{0};      // 峰值内存使用量
+    size_t pool_hits{0};              // 池命中次数
+    size_t pool_misses{0};            // 池未命中次数
 };
 
 struct MemoryPoolConfig {
-    size_t small_block_size = 256;
-    size_t medium_block_size = 4096;
-    size_t large_block_size = 65536;
-    size_t initial_pool_size = 1024;
-    size_t max_pool_size = 10000;
-    size_t growth_factor = 2;
-    bool enable_stats = true;
+    size_t small_block_size = 256;       // 小块大小
+    size_t medium_block_size = 4096;     // 中块大小
+    size_t large_block_size = 65536;     // 大块大小
+    size_t initial_pool_size = 1024;     // 初始池大小
+    size_t max_pool_size = 10000;        // 最大池大小
+    size_t growth_factor = 2;            // 增长因子
+    bool enable_stats = true;            // 启用统计
 };
 
 class MemoryPool {
@@ -58,6 +58,7 @@ private:
     
     bool initialized_{false};
     
+    // 预定义的块大小（15个级别）
     static constexpr size_t BLOCK_SIZES[] = {
         32, 64, 128, 256,
         512, 1024, 2048, 4096,
@@ -69,7 +70,7 @@ private:
     
     int getSizeClassIndex(size_t size) {
         for (int i = 0; i < NUM_SIZE_CLASSES; ++i) {
-            if (size <= BLOCK_SIZES[i]) {
+            if (size <= BLOCK_SIZES[i] ) {
                 return i;
             }
         }
@@ -200,6 +201,7 @@ public:
     void free(void* ptr) {
         if (!ptr) return;
         
+        // 遍历所有使用中的块，找到对应的块
         for (int i = 0; i < NUM_SIZE_CLASSES; ++i) {
             for (auto it = used_blocks_[i].begin(); it != used_blocks_[i].end(); ++it) {
                 if ((*it)->data == ptr) {
@@ -207,12 +209,15 @@ public:
                     block->in_use = false;
                     used_blocks_[i].erase(it);
                     
+                    // 检查空闲列表是否已满
                     size_t free_count = free_blocks_[i].size();
                     size_t max_free = config_.max_pool_size / NUM_SIZE_CLASSES;
                     
                     if (free_count < max_free) {
+                        // 放回空闲列表，等待复用
                         free_blocks_[i].push_back(block);
                     } else {
+                        // 空闲列表已满，释放内存
                         deallocateBlock(block);
                     }
                     
@@ -233,6 +238,7 @@ public:
             return nullptr;
         }
         
+        // 查找旧块的大小
         size_t old_size = 0;
         for (int i = 0; i < NUM_SIZE_CLASSES; ++i) {
             for (auto* block : used_blocks_[i]) {
@@ -243,6 +249,7 @@ public:
             }
         }
         
+        // 如果新大小 <= 旧大小，直接返回原指针
         if (old_size >= new_size) {
             return ptr;
         }
@@ -299,6 +306,7 @@ public:
     }
 };
 
+// 单例模式 ：全局唯一的内存池管理器
 class MemoryPoolManager {
 private:
     std::shared_ptr<MemoryPool> small_pool_;
@@ -308,6 +316,7 @@ private:
     static std::shared_ptr<MemoryPoolManager> instance_;
     
     MemoryPoolManager() {
+        // 初始化三个不同级别的内存池
         MemoryPoolConfig small_config;
         small_config.small_block_size = 256;
         small_config.initial_pool_size = 2048;
@@ -338,13 +347,13 @@ public:
     void* alloc(size_t size, MemoryPoolLevel level) {
         switch (level) {
             case MemoryPoolLevel::SMALL:
-                return small_pool_->alloc(size);
+                return small_pool_->alloc(size);  // HashTable 引擎使用
             case MemoryPoolLevel::MEDIUM:
-                return medium_pool_->alloc(size);
+                return medium_pool_->alloc(size); // SkipList 引擎使用
             case MemoryPoolLevel::LARGE:
-                return large_pool_->alloc(size);
+                return large_pool_->alloc(size);  // RBTree 引擎使用
             case MemoryPoolLevel::HUGE:
-                return ::operator new(size);
+                return ::operator new(size);      // 直接系统分配
         }
         return nullptr;
     }
@@ -378,6 +387,7 @@ public:
     }
 };
 
+// STL 兼容分配器：PoolAllocator
 template<typename T>
 class PoolAllocator {
 public:
@@ -403,6 +413,7 @@ public:
         auto pool = MemoryPoolManager::getInstance();
         size_t size = n * sizeof(T);
         
+        // 根据大小选择合适的池
         MemoryPoolLevel level;
         if (size <= 256) level = MemoryPoolLevel::SMALL;
         else if (size <= 4096) level = MemoryPoolLevel::MEDIUM;

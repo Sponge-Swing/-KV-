@@ -14,7 +14,7 @@ PeriodicExpirationStrategy::~PeriodicExpirationStrategy() {
 }
 
 void PeriodicExpirationStrategy::setExpiration(const std::string& key, std::chrono::milliseconds ttl) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     ExpirationEntry entry;
     entry.key = key;
     entry.expireTime = std::chrono::steady_clock::now() + ttl;
@@ -22,7 +22,7 @@ void PeriodicExpirationStrategy::setExpiration(const std::string& key, std::chro
 }
 
 bool PeriodicExpirationStrategy::isExpired(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     auto it = expirationMap_.find(key);
     if (it == expirationMap_.end()) {
         return false;
@@ -31,7 +31,7 @@ bool PeriodicExpirationStrategy::isExpired(const std::string& key) {
 }
 
 size_t PeriodicExpirationStrategy::deleteExpiredKeys() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     size_t deleted = 0;
     auto it = expirationMap_.begin();
     while (it != expirationMap_.end()) {
@@ -46,7 +46,7 @@ size_t PeriodicExpirationStrategy::deleteExpiredKeys() {
 }
 
 void PeriodicExpirationStrategy::removeExpiration(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     expirationMap_.erase(key);
 }
 

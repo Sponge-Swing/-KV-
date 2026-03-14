@@ -100,7 +100,7 @@ public:
 // 协议处理管理器
 class ProtocolManager {
 public:
-    ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence = false);
+    ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence = true);
     ProtocolManager(std::shared_ptr<KVStoreEngine> engine, std::shared_ptr<AOFManager> sharedAOF);
     ~ProtocolManager() = default;
 

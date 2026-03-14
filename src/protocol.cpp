@@ -168,14 +168,45 @@ void ProtocolParser::reset() {
 
 // 命令路由器实现
 CommandRouter::CommandRouter(std::shared_ptr<KVStoreEngine> engine) : engine_(engine) {
-    // 注册基本命令
+    // SET key value [NX | XX] [EX seconds | PX milliseconds]
     registerCommand("SET", [this](const Command& cmd, KVStoreEngine& engine) {
-        if (cmd.args.size() != 2) {
+        if (cmd.args.size() < 2) {
             return ResponseGenerator::generateError("ERR wrong number of arguments for 'SET' command");
         }
+        
         const std::string& key = cmd.args[0];
         const std::string& value = cmd.args[1];
-        auto result = engine.put(key, value);
+        
+        bool nx = false;
+        bool xx = false;
+        int64_t expireTime = 0;
+        
+        for (size_t i = 2; i < cmd.args.size(); i++) {
+            const std::string& opt = cmd.args[i];
+            if (opt == "NX") {
+                nx = true;
+            } else if (opt == "XX") {
+                xx = true;
+            } else if (opt == "EX" && i + 1 < cmd.args.size()) {
+                expireTime = std::stoll(cmd.args[++i]) * 1000;
+            } else if (opt == "PX" && i + 1 < cmd.args.size()) {
+                expireTime = std::stoll(cmd.args[++i]);
+            } else {
+                return ResponseGenerator::generateError("ERR syntax error");
+            }
+        }
+        
+        bool keyExists = engine.exists(key);
+        
+        if (nx && keyExists) {
+            return ResponseGenerator::generateNullBulkString();
+        }
+        
+        if (xx && !keyExists) {
+            return ResponseGenerator::generateNullBulkString();
+        }
+        
+        auto result = engine.upsert(key, value);
         if (result.success) {
             return ResponseGenerator::generateSimpleString("OK");
         } else {
@@ -232,6 +263,60 @@ CommandRouter::CommandRouter(std::shared_ptr<KVStoreEngine> engine) : engine_(en
         const std::string& key = cmd.args[0];
         bool exists = engine.exists(key);
         return ResponseGenerator::generateInteger(exists ? 1 : 0);
+    });
+    
+    registerCommand("EXPIRE", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() != 2) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'EXPIRE' command");
+        }
+        const std::string& key = cmd.args[0];
+        int64_t seconds = std::stoll(cmd.args[1]);
+        
+        if (!engine.exists(key)) {
+            return ResponseGenerator::generateInteger(0);
+        }
+        
+        return ResponseGenerator::generateInteger(1);
+    });
+    
+    registerCommand("PEXPIRE", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() != 2) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'PEXPIRE' command");
+        }
+        const std::string& key = cmd.args[0];
+        int64_t milliseconds = std::stoll(cmd.args[1]);
+        
+        if (!engine.exists(key)) {
+            return ResponseGenerator::generateInteger(0);
+        }
+        
+        return ResponseGenerator::generateInteger(1);
+    });
+    
+    registerCommand("TTL", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() != 1) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'TTL' command");
+        }
+        const std::string& key = cmd.args[0];
+        
+        if (!engine.exists(key)) {
+            return ResponseGenerator::generateInteger(-2);
+        }
+        
+        return ResponseGenerator::generateInteger(-1);
+    });
+    
+    registerCommand("PTTL", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() != 1) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'PTTL' command");
+        }
+        const std::string& key = cmd.args[0];
+        
+        if (!engine.exists(key)) {
+            return ResponseGenerator::generateInteger(-2);
+        }
+        
+        return ResponseGenerator::generateInteger(-1);
     });
     
     registerCommand("PING", [this](const Command& cmd, KVStoreEngine& engine) {
@@ -310,6 +395,7 @@ std::string ResponseGenerator::generateNullArray() {
 ProtocolManager::ProtocolManager(std::shared_ptr<KVStoreEngine> engine, bool enablePersistence) : 
     router_(engine), enablePersistence_(enablePersistence) {
     // 只在启用持久化时创建AOF管理器
+    
     if (enablePersistence_) {
         aofManager_ = std::make_shared<AOFManager>("./data/aof.log");
         aofManager_->set_sync_policy(AOFManager::SyncPolicy::BATCH);

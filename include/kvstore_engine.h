@@ -124,6 +124,19 @@ public:
     // 检查键是否存在
     virtual bool exists(const std::string& key) = 0;
 
+    // ==================== 过期时间操作 ====================
+    // 设置键的过期时间（秒）
+    virtual OperationResult expire(const std::string& key, int seconds) = 0;
+    
+    // 设置键的过期时间（毫秒）
+    virtual OperationResult pexpire(const std::string& key, int milliseconds) = 0;
+    
+    // 获取键的剩余生存时间（秒）
+    virtual int ttl(const std::string& key) = 0;
+    
+    // 获取键的剩余生存时间（毫秒）
+    virtual int pttl(const std::string& key) = 0;
+
     // ==================== 批量操作 ====================
 
     // 批量插入

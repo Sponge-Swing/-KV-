@@ -78,7 +78,7 @@ void clientTest(int clientId, int operations, int valueSize, int& successCount, 
     // 设置服务器地址
     struct sockaddr_in server_addr;
     server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(6379);
+    server_addr.sin_port = htons(6380); // 修改为 6380 端口
     server_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
 
     // 连接服务器
@@ -99,8 +99,8 @@ void clientTest(int clientId, int operations, int valueSize, int& successCount, 
         std::string key = "test_key_" + std::to_string(clientId) + "_" + std::to_string(i);
         std::string keyLen = std::to_string(key.size());
 
-        // 构建UPSERT命令（如果键不存在则插入，如果键存在则更新）
-        std::string cmd = "*3\r\n$6\r\nUPSERT\r\n$" + keyLen + "\r\n" + key + "\r\n$" + valueLen + "\r\n" + value + "\r\n";
+        // 构建SET命令（如果键不存在则插入，如果键存在则更新）
+        std::string cmd = "*3\r\n$3\r\nSET\r\n$" + keyLen + "\r\n" + key + "\r\n$" + valueLen + "\r\n" + value + "\r\n";
         auto start = std::chrono::high_resolution_clock::now();
         sendRedisCommand(sock, cmd);
         

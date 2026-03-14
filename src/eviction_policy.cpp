@@ -5,7 +5,7 @@ namespace kvstore {
 
 // LRU 策略实现
 void LRUEvictionPolicy::access(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it != keyMap_.end()) {
@@ -17,7 +17,7 @@ void LRUEvictionPolicy::access(const std::string& key) {
 }
 
 void LRUEvictionPolicy::add(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it == keyMap_.end()) {
@@ -33,7 +33,7 @@ void LRUEvictionPolicy::add(const std::string& key) {
 }
 
 void LRUEvictionPolicy::remove(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it != keyMap_.end()) {
@@ -43,7 +43,7 @@ void LRUEvictionPolicy::remove(const std::string& key) {
 }
 
 std::string LRUEvictionPolicy::getEvictionKey() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     if (lruList_.empty()) {
         return "";
@@ -62,7 +62,7 @@ std::string LRUEvictionPolicy::getEvictionKey() {
 
 // LFU 策略实现
 void LFUEvictionPolicy::access(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it != keyMap_.end()) {
@@ -73,7 +73,7 @@ void LFUEvictionPolicy::access(const std::string& key) {
 }
 
 void LFUEvictionPolicy::add(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it == keyMap_.end()) {
@@ -87,7 +87,7 @@ void LFUEvictionPolicy::add(const std::string& key) {
 }
 
 void LFUEvictionPolicy::remove(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = keyMap_.find(key);
     if (it != keyMap_.end()) {
@@ -96,7 +96,7 @@ void LFUEvictionPolicy::remove(const std::string& key) {
 }
 
 std::string LFUEvictionPolicy::getEvictionKey() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     if (keyMap_.empty()) {
         return "";

@@ -427,6 +427,46 @@ public:
         }
         return OperationResult::Ok();
     }
+    
+    OperationResult expire(const std::string& key, int seconds) override {
+        // 检查键是否存在
+        std::string value;
+        if (!skip_list_.sl_search(key, value)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
+        }
+        // 这里需要集成 ExpirationManager
+        return OperationResult::Ok();
+    }
+    
+    OperationResult pexpire(const std::string& key, int milliseconds) override {
+        // 检查键是否存在
+        std::string value;
+        if (!skip_list_.sl_search(key, value)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
+        }
+        // 这里需要集成 ExpirationManager
+        return OperationResult::Ok();
+    }
+    
+    int ttl(const std::string& key) override {
+        // 检查键是否存在
+        std::string value;
+        if (!skip_list_.sl_search(key, value)) {
+            return -2; // 键不存在
+        }
+        // 这里需要集成 ExpirationManager
+        return -1; // 键存在但没有过期时间
+    }
+    
+    int pttl(const std::string& key) override {
+        // 检查键是否存在
+        std::string value;
+        if (!skip_list_.sl_search(key, value)) {
+            return -2; // 键不存在
+        }
+        // 这里需要集成 ExpirationManager
+        return -1; // 键存在但没有过期时间
+    }
 };
 
 // SkipListEngine 工厂，普通工厂，被注册到单例的EngineManager中

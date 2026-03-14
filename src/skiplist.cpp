@@ -1,9 +1,7 @@
 #include "./../include/skiplist.h"
-#include "./../include/memory_pool.h"
 #include <asm-generic/errno.h>
 #include <iostream>
 #include <memory>
-#include <mutex>
 #include <random>
 #include <vector>
 

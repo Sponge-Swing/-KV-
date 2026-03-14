@@ -2,7 +2,7 @@
 
 namespace kvstore {
 void LazyExpirationStrategy::setExpiration(const std::string& key, std::chrono::milliseconds ttl) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     ExpirationEntry entry;
     entry.key = key;
     entry.expireTime = std::chrono::steady_clock::now() + ttl;
@@ -10,7 +10,7 @@ void LazyExpirationStrategy::setExpiration(const std::string& key, std::chrono::
 }
 
 bool LazyExpirationStrategy::isExpired(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     
     auto it = expirationMap_.find(key);
     if (it == expirationMap_.end()) {
@@ -27,12 +27,12 @@ bool LazyExpirationStrategy::isExpired(const std::string& key) {
 }
 
 void LazyExpirationStrategy::removeExpiration(const std::string& key) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     expirationMap_.erase(key);
 }
 
 size_t LazyExpirationStrategy::deleteExpiredKeys() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    //std::lock_guard<std::mutex> lock(mutex_);
     size_t deleted = 0;
     
     auto it = expirationMap_.begin();

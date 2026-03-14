@@ -36,6 +36,10 @@ EXPIRATION_TEST_EXEC = test_expiration
 EVICTION_TEST_FILES = $(TEST_DIR)/test_eviction.cpp
 EVICTION_TEST_EXEC = test_eviction
 
+# Focused performance test
+FOCUSED_PERFORMANCE_TEST_FILES = $(TEST_DIR)/test_focused_performance.cpp
+FOCUSED_PERFORMANCE_TEST_EXEC = test_focused_performance
+
 # Default target
 all: $(TARGET)
 
@@ -62,9 +66,13 @@ test-eviction: $(OBJ_FILES) $(EVICTION_TEST_FILES)
 	$(CXX) $(CXXFLAGS) -o $(EVICTION_TEST_EXEC) $(EVICTION_TEST_FILES) $(OBJ_FILES)
 	./$(EVICTION_TEST_EXEC)
 
+# Build focused performance test executable
+test-focused-performance: $(OBJ_FILES) $(FOCUSED_PERFORMANCE_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(FOCUSED_PERFORMANCE_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_FILES) $(OBJ_FILES)
+
 # Clean
 clean:
-	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC)
+	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_EXEC)
 
 # Phony targets
-.PHONY: all test test-expiration test-eviction clean
+.PHONY: all test test-expiration test-eviction test-focused-performance clean

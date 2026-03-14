@@ -57,7 +57,7 @@ public:
     }
 private:
     std::unordered_map<std::string, ExpirationEntry> expirationMap_;
-    mutable std::mutex mutex_;
+    //mutable std::mutex mutex_;
 };
 
 // 定期删除策略
@@ -80,7 +80,7 @@ public:
     void stop();
 private:
     std::unordered_map<std::string, ExpirationEntry> expirationMap_;
-    mutable std::mutex mutex_;
+    //mutable std::mutex mutex_;
     std::chrono::milliseconds checkInterval_;
     std::thread cleanupThread_;
     std::atomic<bool> running_{false};
@@ -100,6 +100,10 @@ public:
     void removeExpiration(const std::string& key);
     // 设置删除回调函数
     void setDeleteCallback(std::function<void(const std::string&)> callback);
+    // 获取策略指针（用于启动/停止线程）
+    IExpirationStrategy* getStrategy() const {
+        return strategy_;
+    }
 
 private:
     IExpirationStrategy* strategy_;

@@ -1,5 +1,6 @@
 #include "./../include/kvstore_engine.h"
 #include "./../include/myhash.h"
+#include "./../include/expiration.h"
 
 #define USE_MEMORY_POOL 1
 
@@ -16,6 +17,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <chrono>
 
 typedef MyHash HashTable;
 // HashEngine 实现
@@ -25,6 +27,7 @@ private:
     HashTable hash_table_; // 哈希数据结构
     EngineConfig config_;   // 存储引擎配置
     bool in_transaction_;   // 是否在事务中
+    std::unique_ptr<kvstore::ExpirationManager> expiration_manager_; // 过期时间管理器
     
 #if USE_MEMORY_POOL
     std::shared_ptr<kvstore::MemoryPoolManager> memory_pool_;
@@ -38,6 +41,15 @@ public:
 #if USE_MEMORY_POOL
         memory_pool_ = kvstore::MemoryPoolManager::getInstance();
 #endif
+        // 初始化过期时间管理器，使用混合过期策略
+        auto hybrid_strategy = std::make_unique<kvstore::HybridExpirationStrategy>();
+        expiration_manager_ = std::make_unique<kvstore::ExpirationManager>(hybrid_strategy.release());
+        // 设置删除回调函数
+        expiration_manager_->setDeleteCallback([this](const std::string& key) {
+            this->remove(key);
+        });
+        // 启动定期删除线程
+        dynamic_cast<kvstore::HybridExpirationStrategy*>(expiration_manager_->getStrategy())->start();
     }
 
     // 计算当前内存使用量
@@ -82,6 +94,12 @@ public:
     OperationResult get(const std::string& key, std::string& value) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
 
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
+                                         "Key not found: " + key);
+        }
+
         if (hash_table_.hs_search(key, value)) {
             return OperationResult::Ok();
         }
@@ -93,10 +111,17 @@ public:
     OperationResult remove(const std::string& key) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
 
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
+                                         "Key not found: " + key);
+        }
+
         if (hash_table_.hs_remove(key)) {
             std::string value;
             hash_table_.hs_search(key, value);
             current_memory_ -= (key.size() + value.size());
+            expiration_manager_->removeExpiration(key);
             return OperationResult::Ok();
         }
 
@@ -106,6 +131,12 @@ public:
 
     OperationResult update(const std::string& key, const std::string& value) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
+
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
+                                         "Key not found: " + key);
+        }
 
         std::string existing_value;
         if (!hash_table_.hs_search(key, existing_value)) {
@@ -137,6 +168,11 @@ public:
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            // 键已过期，视为不存在
+        }
+        
         size_t newUsage = 0;
         // 检查内存限制
         if (config_.maxMemory > 0) {
@@ -167,6 +203,11 @@ public:
 
     bool exists(const std::string& key) override {
         ////std::lock_guard<std::mutex> lock(mutex_);
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return false;
+        }
+        
         std::string value;
         return hash_table_.hs_search(key, value);
     }
@@ -391,6 +432,58 @@ public:
         }
         return OperationResult::Ok();
      }
+     
+     OperationResult expire(const std::string& key, int seconds) override {
+        // 检查键是否存在
+        std::string value;
+        if (!hash_table_.hs_search(key, value)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
+        }
+        // 设置过期时间
+        expiration_manager_->setExpiration(key, std::chrono::seconds(seconds));
+        return OperationResult::Ok();
+    }
+    
+    OperationResult pexpire(const std::string& key, int milliseconds) override {
+        // 检查键是否存在
+        std::string value;
+        if (!hash_table_.hs_search(key, value)) {
+            return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
+        }
+        // 设置过期时间
+        expiration_manager_->setExpiration(key, std::chrono::milliseconds(milliseconds));
+        return OperationResult::Ok();
+    }
+    
+    int ttl(const std::string& key) override {
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return -2; // 键不存在
+        }
+        // 检查键是否存在
+        std::string value;
+        if (!hash_table_.hs_search(key, value)) {
+            return -2; // 键不存在
+        }
+        // 这里需要从 ExpirationManager 获取剩余时间
+        // 暂时返回 -1 表示没有过期时间
+        return -1;
+    }
+    
+    int pttl(const std::string& key) override {
+        // 检查键是否已过期
+        if (expiration_manager_->checkAndDeleteExpired(key)) {
+            return -2; // 键不存在
+        }
+        // 检查键是否存在
+        std::string value;
+        if (!hash_table_.hs_search(key, value)) {
+            return -2; // 键不存在
+        }
+        // 这里需要从 ExpirationManager 获取剩余时间
+        // 暂时返回 -1 表示没有过期时间
+        return -1;
+    }
 };
 
 // HashTableEngine 工厂

@@ -67,6 +67,10 @@ public:
     std::string getVersion() override;
     bool isOrdered() override;
     bool supportsTransaction() override;
+    OperationResult expire(const std::string& key, int seconds) override;
+    OperationResult pexpire(const std::string& key, int milliseconds) override;
+    int ttl(const std::string& key) override;
+    int pttl(const std::string& key) override;
 
     EngineType selectEngine(const std::string& key, const std::string& value);
     EngineType getEngineForKey(const std::string& key);

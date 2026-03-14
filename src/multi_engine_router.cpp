@@ -1,4 +1,5 @@
 #include "../include/multi_engine_router.h"
+#include "../include/protocol.h"
 #include <algorithm>
 #include <vector>
 
@@ -293,6 +294,30 @@ bool MultiEngineRouter::isOrdered() {
 
 bool MultiEngineRouter::supportsTransaction() {
     return false;
+}
+
+OperationResult MultiEngineRouter::expire(const std::string& key, int seconds) {
+    routerStats_.totalOperations++;
+    EngineType engineType = getEngineForKey(key);
+    return engines_[engineType]->expire(key, seconds);
+}
+
+OperationResult MultiEngineRouter::pexpire(const std::string& key, int milliseconds) {
+    routerStats_.totalOperations++;
+    EngineType engineType = getEngineForKey(key);
+    return engines_[engineType]->pexpire(key, milliseconds);
+}
+
+int MultiEngineRouter::ttl(const std::string& key) {
+    routerStats_.totalOperations++;
+    EngineType engineType = getEngineForKey(key);
+    return engines_[engineType]->ttl(key);
+}
+
+int MultiEngineRouter::pttl(const std::string& key) {
+    routerStats_.totalOperations++;
+    EngineType engineType = getEngineForKey(key);
+    return engines_[engineType]->pttl(key);
 }
 
 std::map<std::string, std::string> MultiEngineRouter::getRouterStats() {

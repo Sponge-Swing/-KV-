@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 // 定义宏来控制AOF功能
-#define AOF_DISABLED 1
+#define AOF_DISABLED 0
 
 // 将命令转换为Redis协议格式
 std::string convertToRedisProtocol(const std::string& cmd) {
