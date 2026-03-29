@@ -3,6 +3,7 @@
 # Compiler settings
 CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Iinclude -pthread
+LDFLAGS = -lcrypto
 
 # Project structure
 SRC_DIR = src
@@ -16,7 +17,10 @@ SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
             $(SRC_DIR)/lazy_expiration.cpp $(SRC_DIR)/periodic_expiration.cpp \
             $(SRC_DIR)/expiration_manager.cpp $(SRC_DIR)/eviction_policy.cpp \
             $(SRC_DIR)/protocol.cpp $(SRC_DIR)/Reactor.cpp $(SRC_DIR)/multi_engine_router.cpp \
-            $(SRC_DIR)/memory_pool.cpp
+            $(SRC_DIR)/memory_pool.cpp $(SRC_DIR)/master_slave_reactor.cpp \
+            $(SRC_DIR)/batch_processor.cpp $(SRC_DIR)/hot_cache.cpp \
+            $(SRC_DIR)/binary_protocol.cpp $(SRC_DIR)/aof_rewriter.cpp \
+            $(SRC_DIR)/consistent_hash_router.cpp $(SRC_DIR)/optimized_memory_pool.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)
@@ -40,12 +44,16 @@ EVICTION_TEST_EXEC = test_eviction
 FOCUSED_PERFORMANCE_TEST_FILES = $(TEST_DIR)/test_focused_performance.cpp
 FOCUSED_PERFORMANCE_TEST_EXEC = test_focused_performance
 
+# Engine comparison test
+ENGINE_COMPARISON_TEST_FILES = $(TEST_DIR)/test_engine_comparison.cpp
+ENGINE_COMPARISON_TEST_EXEC = test_engine_comparison
+
 # Default target
 all: $(TARGET)
 
 # Build executable
 $(TARGET): $(OBJ_FILES) $(SRC_DIR)/main.cpp
-	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRC_DIR)/main.cpp $(OBJ_FILES)
+	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRC_DIR)/main.cpp $(OBJ_FILES) $(LDFLAGS)
 
 # Build object files
 %.o: %.cpp
@@ -53,26 +61,30 @@ $(TARGET): $(OBJ_FILES) $(SRC_DIR)/main.cpp
 
 # Build test executable
 test: $(OBJ_FILES) $(TEST_FILES)
-	$(CXX) $(CXXFLAGS) -o $(TEST_EXEC) $(TEST_FILES) $(OBJ_FILES)
+	$(CXX) $(CXXFLAGS) -o $(TEST_EXEC) $(TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
 	./$(TEST_EXEC)
 
 # Build expiration test executable
 test-expiration: $(OBJ_FILES) $(EXPIRATION_TEST_FILES)
-	$(CXX) $(CXXFLAGS) -o $(EXPIRATION_TEST_EXEC) $(EXPIRATION_TEST_FILES) $(OBJ_FILES)
+	$(CXX) $(CXXFLAGS) -o $(EXPIRATION_TEST_EXEC) $(EXPIRATION_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
 	./$(EXPIRATION_TEST_EXEC)
 
 # Build eviction test executable
 test-eviction: $(OBJ_FILES) $(EVICTION_TEST_FILES)
-	$(CXX) $(CXXFLAGS) -o $(EVICTION_TEST_EXEC) $(EVICTION_TEST_FILES) $(OBJ_FILES)
+	$(CXX) $(CXXFLAGS) -o $(EVICTION_TEST_EXEC) $(EVICTION_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
 	./$(EVICTION_TEST_EXEC)
 
 # Build focused performance test executable
 test-focused-performance: $(OBJ_FILES) $(FOCUSED_PERFORMANCE_TEST_FILES)
-	$(CXX) $(CXXFLAGS) -o $(FOCUSED_PERFORMANCE_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_FILES) $(OBJ_FILES)
+	$(CXX) $(CXXFLAGS) -o $(FOCUSED_PERFORMANCE_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
+
+# Build engine comparison test executable
+test-engine-comparison: $(OBJ_FILES) $(ENGINE_COMPARISON_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(ENGINE_COMPARISON_TEST_EXEC) $(ENGINE_COMPARISON_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
 
 # Clean
 clean:
-	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_EXEC)
+	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_EXEC) $(ENGINE_COMPARISON_TEST_EXEC)
 
 # Phony targets
-.PHONY: all test test-expiration test-eviction test-focused-performance clean
+.PHONY: all test test-expiration test-eviction test-focused-performance test-engine-comparison clean

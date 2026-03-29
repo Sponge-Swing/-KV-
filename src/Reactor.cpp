@@ -2,6 +2,7 @@
 #include "./../include/protocol.h"
 #include "./../include/kvstore_engine.h"
 #include "./../include/multi_engine_router.h"
+#include "./../include/hot_cache.h"
 #include <asm-generic/socket.h>
 #include <chrono>
 #include <cstdint>
@@ -149,13 +150,9 @@ static std::shared_ptr<KVStoreEngine> getSharedEngine() {
     static std::once_flag initFlag;
     
     std::call_once(initFlag, []() {
-        RouterConfig config;
-        config.smallDataThreshold = 256;    // 小数据阈值 256 字节
-        config.mediumDataThreshold = 4096;  // 中等数据阈值 4096 字节
-        config.hashMaxEntries = 512;        // Hash 引擎最大条目数
-        config.skiplistMaxEntries = 128;    // SkipList 引擎最大条目数
-        config.enableAutoSwitch = true;     // 启用自动切换
-        sharedEngine = std::make_shared<MultiEngineRouter>(config);
+        EngineConfig config;
+        config.type = EngineType::SKIPLIST;
+        sharedEngine = EngineManager::getInstance().createEngine(EngineType::SKIPLIST, config);
     });
     
     return sharedEngine;
@@ -168,6 +165,18 @@ static std::shared_ptr<AOFManager> getSharedAOFManager() {
         sharedAOF = std::make_shared<AOFManager>("./data/aof.log");
     });
     return sharedAOF;
+}
+
+static std::shared_ptr<kvstore::HotCache> getSharedHotCache() {
+    static std::shared_ptr<kvstore::HotCache> sharedCache;
+    static std::once_flag initFlag;
+    
+    std::call_once(initFlag, []() {
+        sharedCache = std::make_shared<kvstore::HotCache>(10000, kvstore::CachePolicy::LRU);
+        sharedCache->setTTL(300);
+    });
+    
+    return sharedCache;
 }
 Connection::Connection(Reactor* reactor, int fd) 
     : fd_(fd), reactor_(reactor), state_(ConnectionState::CONNECTED) {
@@ -208,12 +217,35 @@ void Connection::onRead() {
 
 
 void Connection::processRequest() {
-    // 使用协议管理器处理接收到的数据
-    std::string response = protocolManager_->processData(readBuffer_);
-    // 发送响应
+    auto cache = getSharedHotCache();
+    std::string response;
+    
+    if (readBuffer_.find("GET") == 0 || readBuffer_.find("get") == 0) {
+        size_t keyStart = readBuffer_.find(" ") + 1;
+        size_t keyEnd = readBuffer_.find("\r\n");
+        if (keyEnd == std::string::npos) keyEnd = readBuffer_.size();
+        std::string key = readBuffer_.substr(keyStart, keyEnd - keyStart);
+        
+        std::string cachedValue;
+        if (cache->get(key, cachedValue)) {
+            response = "$" + std::to_string(cachedValue.size()) + "\r\n" + cachedValue + "\r\n";
+        } else {
+            response = protocolManager_->processData(readBuffer_);
+            if (response.size() > 2 && response[0] == '$' && response[1] != '-') {
+                size_t valStart = response.find("\r\n") + 2;
+                size_t valEnd = response.find("\r\n", valStart);
+                if (valEnd != std::string::npos) {
+                    std::string value = response.substr(valStart, valEnd - valStart);
+                    cache->put(key, value);
+                }
+            }
+        }
+    } else {
+        response = protocolManager_->processData(readBuffer_);
+    }
+    
     if (!response.empty()) {
         send(response);
-        // 清空缓冲区，因为协议解析器已经处理了所有完整的命令
         readBuffer_.clear();
     }
 }

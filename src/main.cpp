@@ -1,6 +1,7 @@
 #include "../include/rbtree.h"
 #include "../include/aof.h"
 #include "../include/Reactor.h"
+#include "../include/master_slave_reactor.h"
 #include "../include/kvstore_engine.h"
 #include <iostream>
 #include <sstream>
@@ -10,6 +11,16 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <csignal>
+#include <atomic>
+#include <thread>
+
+std::atomic<bool> g_running(true);
+
+void signalHandler(int signum) {
+    std::cout << "\nReceived signal " << signum << ", shutting down..." << std::endl;
+    g_running = false;
+}
 
 // 定义宏来控制AOF功能
 #define AOF_DISABLED 0
@@ -154,39 +165,50 @@ void runClient(const char* host, int port) {
 }
 
 // 服务端模式
-void runServer(int port) {
-    // 创建Reactor实例
-    kvstore::Reactor reactor;
+void runServer(int port, bool useMasterSlave = false) {
+    std::signal(SIGINT, signalHandler);
+    std::signal(SIGTERM, signalHandler);
     
-    // 创建Acceptor，监听端口
-    kvstore::Acceptor acceptor(&reactor, port);
-    
-    std::cout << "Kvstore server started on port " << port << std::endl;
-    
-    // 启动Reactor事件循环
-    reactor.run();
+    if (useMasterSlave) {
+        kvstore::MasterSlaveReactor reactor(port, 4);
+        std::cout << "Kvstore server started on port " << port << " (Master-Slave Reactor Mode)" << std::endl;
+        reactor.start();
+        while (g_running) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+        reactor.stop();
+    } else {
+        kvstore::Reactor reactor;
+        kvstore::Acceptor acceptor(&reactor, port);
+        std::cout << "Kvstore server started on port " << port << " (Single Reactor Mode)" << std::endl;
+        reactor.run();
+    }
 }
 
 int main(int argc, char* argv[]) {
-    // 解析命令行参数
     if (argc < 2) {
         std::cout << "Usage: " << argv[0] << " [server|client] [options]" << std::endl;
-        std::cout << "Server mode: " << argv[0] << " server [port]" << std::endl;
+        std::cout << "Server mode: " << argv[0] << " server [port] [--master-slave]" << std::endl;
         std::cout << "Client mode: " << argv[0] << " client [host] [port]" << std::endl;
+        std::cout << "  --master-slave: Use master-slave reactor model (multi-threaded)" << std::endl;
         return 1;
     }
     
     if (strcmp(argv[1], "server") == 0) {
-        // 服务端模式
-        int port = 6379; // 默认端口
-        if (argc > 2) {
-            port = atoi(argv[2]);
+        int port = 6379;
+        bool useMasterSlave = false;
+        
+        for (int i = 2; i < argc; ++i) {
+            if (strcmp(argv[i], "--master-slave") == 0 || strcmp(argv[i], "-ms") == 0) {
+                useMasterSlave = true;
+            } else {
+                port = atoi(argv[i]);
+            }
         }
-        runServer(port);
+        runServer(port, useMasterSlave);
     } else if (strcmp(argv[1], "client") == 0) {
-        // 客户端模式
-        const char* host = "127.0.0.1"; // 默认主机
-        int port = 6379; // 默认端口
+        const char* host = "127.0.0.1";
+        int port = 6379;
         if (argc > 2) {
             host = argv[2];
         }
