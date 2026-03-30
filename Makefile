@@ -20,7 +20,8 @@ SRC_FILES = $(SRC_DIR)/rbtree.cpp $(SRC_DIR)/hash.cpp $(SRC_DIR)/aof.cpp \
             $(SRC_DIR)/memory_pool.cpp $(SRC_DIR)/master_slave_reactor.cpp \
             $(SRC_DIR)/batch_processor.cpp $(SRC_DIR)/hot_cache.cpp \
             $(SRC_DIR)/binary_protocol.cpp $(SRC_DIR)/aof_rewriter.cpp \
-            $(SRC_DIR)/consistent_hash_router.cpp $(SRC_DIR)/optimized_memory_pool.cpp
+            $(SRC_DIR)/consistent_hash_router.cpp $(SRC_DIR)/optimized_memory_pool.cpp \
+            $(SRC_DIR)/high_performance_memory_pool.cpp $(SRC_DIR)/improved_memory_pool.cpp
 
 # Object files
 OBJ_FILES = $(SRC_FILES:.cpp=.o)
@@ -47,6 +48,14 @@ FOCUSED_PERFORMANCE_TEST_EXEC = test_focused_performance
 # Engine comparison test
 ENGINE_COMPARISON_TEST_FILES = $(TEST_DIR)/test_engine_comparison.cpp
 ENGINE_COMPARISON_TEST_EXEC = test_engine_comparison
+
+# Memory pool performance test
+MEMORY_POOL_TEST_FILES = $(TEST_DIR)/test_memory_pool_performance.cpp
+MEMORY_POOL_TEST_EXEC = test_memory_pool_performance
+
+# Comprehensive memory pool test
+COMPREHENSIVE_TEST_FILES = $(TEST_DIR)/test_comprehensive_memory_pool.cpp
+COMPREHENSIVE_TEST_EXEC = test_comprehensive_memory_pool
 
 # Default target
 all: $(TARGET)
@@ -82,9 +91,17 @@ test-focused-performance: $(OBJ_FILES) $(FOCUSED_PERFORMANCE_TEST_FILES)
 test-engine-comparison: $(OBJ_FILES) $(ENGINE_COMPARISON_TEST_FILES)
 	$(CXX) $(CXXFLAGS) -o $(ENGINE_COMPARISON_TEST_EXEC) $(ENGINE_COMPARISON_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
 
+# Build memory pool performance test executable
+test-memory-pool: $(OBJ_FILES) $(MEMORY_POOL_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(MEMORY_POOL_TEST_EXEC) $(MEMORY_POOL_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
+
+# Build comprehensive memory pool test executable
+test-comprehensive: $(OBJ_FILES) $(COMPREHENSIVE_TEST_FILES)
+	$(CXX) $(CXXFLAGS) -o $(COMPREHENSIVE_TEST_EXEC) $(COMPREHENSIVE_TEST_FILES) $(OBJ_FILES) $(LDFLAGS)
+
 # Clean
 clean:
-	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_EXEC) $(ENGINE_COMPARISON_TEST_EXEC)
+	rm -f $(OBJ_FILES) $(TARGET) $(TEST_EXEC) $(EXPIRATION_TEST_EXEC) $(EVICTION_TEST_EXEC) $(FOCUSED_PERFORMANCE_TEST_EXEC) $(ENGINE_COMPARISON_TEST_EXEC) $(MEMORY_POOL_TEST_EXEC) $(COMPREHENSIVE_TEST_EXEC)
 
 # Phony targets
-.PHONY: all test test-expiration test-eviction test-focused-performance test-engine-comparison clean
+.PHONY: all test test-expiration test-eviction test-focused-performance test-engine-comparison test-memory-pool test-comprehensive clean
