@@ -319,6 +319,82 @@ CommandRouter::CommandRouter(std::shared_ptr<KVStoreEngine> engine) : engine_(en
         return ResponseGenerator::generateInteger(-1);
     });
     
+    registerCommand("ZRANGE", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() < 3) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'ZRANGE' command");
+        }
+        
+        const std::string& key = cmd.args[0];
+        int start = 0, stop = 0;
+        
+        try {
+            start = std::stoi(cmd.args[1]);
+            stop = std::stoi(cmd.args[2]);
+        } catch (...) {
+            return ResponseGenerator::generateError("ERR value is not an integer or out of range");
+        }
+        
+        std::vector<std::pair<std::string, std::string>> results;
+        auto result = engine.topN(stop + 1, results);
+        
+        if (!result.success || results.empty()) {
+            return std::string("*0\r\n");
+        }
+        
+        if (start < 0) start = results.size() + start;
+        if (stop < 0) stop = results.size() + stop;
+        if (start < 0) start = 0;
+        if (stop < 0) stop = 0;
+        if ((size_t)start >= results.size()) {
+            return std::string("*0\r\n");
+        }
+        if ((size_t)stop >= results.size()) stop = results.size() - 1;
+        
+        std::string response = "*" + std::to_string(stop - start + 1) + "\r\n";
+        for (int i = start; i <= stop; i++) {
+            const auto& pair = results[i];
+            response += "$" + std::to_string(pair.first.size()) + "\r\n" + pair.first + "\r\n";
+        }
+        
+        return response;
+    });
+    
+    registerCommand("ZADD", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() < 3) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'ZADD' command");
+        }
+        
+        const std::string& key = cmd.args[0];
+        const std::string& score = cmd.args[1];
+        const std::string& member = cmd.args[2];
+        
+        std::string compositeKey = key + ":" + member;
+        auto result = engine.put(compositeKey, score);
+        
+        if (result.success) {
+            return ResponseGenerator::generateInteger(1);
+        }
+        return ResponseGenerator::generateError("ERR ZADD failed");
+    });
+    
+    registerCommand("ZSCORE", [this](const Command& cmd, KVStoreEngine& engine) {
+        if (cmd.args.size() < 2) {
+            return ResponseGenerator::generateError("ERR wrong number of arguments for 'ZSCORE' command");
+        }
+        
+        const std::string& key = cmd.args[0];
+        const std::string& member = cmd.args[1];
+        
+        std::string compositeKey = key + ":" + member;
+        std::string value;
+        auto result = engine.get(compositeKey, value);
+        
+        if (result.success) {
+            return ResponseGenerator::generateBulkString(value);
+        }
+        return ResponseGenerator::generateNullBulkString();
+    });
+    
     registerCommand("PING", [this](const Command& cmd, KVStoreEngine& engine) {
         return ResponseGenerator::generateSimpleString("PONG");
     });

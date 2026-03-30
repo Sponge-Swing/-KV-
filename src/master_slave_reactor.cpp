@@ -38,18 +38,30 @@ std::shared_ptr<BatchProcessor> getMSSharedBatchProcessor() {
     return sharedBatchProcessor;
 }
 
+static EngineType g_msEngineType = EngineType::UNKNOWN;
+
+void setMSEngineType(EngineType type) {
+    g_msEngineType = type;
+}
+
 std::shared_ptr<KVStoreEngine> getMSSharedEngine() {
     static std::shared_ptr<KVStoreEngine> sharedEngine;
     static std::once_flag initFlag;
     
     std::call_once(initFlag, []() {
-        RouterConfig config;
-        config.smallDataThreshold = 256;
-        config.mediumDataThreshold = 4096;
-        config.hashMaxEntries = 512;
-        config.skiplistMaxEntries = 128;
-        config.enableAutoSwitch = true;
-        sharedEngine = std::make_shared<MultiEngineRouter>(config);
+        if (g_msEngineType != EngineType::UNKNOWN) {
+            EngineConfig config;
+            config.type = g_msEngineType;
+            sharedEngine = EngineManager::getInstance().createEngine(g_msEngineType, config);
+        } else {
+            RouterConfig config;
+            config.smallDataThreshold = 256;
+            config.mediumDataThreshold = 4096;
+            config.hashMaxEntries = 512;
+            config.skiplistMaxEntries = 128;
+            config.enableAutoSwitch = true;
+            sharedEngine = std::make_shared<MultiEngineRouter>(config);
+        }
     });
     
     return sharedEngine;

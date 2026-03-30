@@ -177,6 +177,7 @@ private:
 
 std::shared_ptr<KVStoreEngine> getMSSharedEngine();
 std::shared_ptr<AOFManager> getMSSharedAOFManager();
+void setMSEngineType(EngineType type);
 
 } 
 

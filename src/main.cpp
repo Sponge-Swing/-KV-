@@ -165,13 +165,37 @@ void runClient(const char* host, int port) {
 }
 
 // 服务端模式
-void runServer(int port, bool useMasterSlave = false) {
+EngineType parseEngineType(const std::string& type) {
+    if (type == "hashtable" || type == "hash" || type == "ht") {
+        return EngineType::HASHTABLE;
+    } else if (type == "skiplist" || type == "sl") {
+        return EngineType::SKIPLIST;
+    } else if (type == "rbtree" || type == "rb") {
+        return EngineType::RBTREE;
+    }
+    return EngineType::UNKNOWN;
+}
+
+std::string engineTypeToString(EngineType type) {
+    switch (type) {
+        case EngineType::HASHTABLE: return "HashTable";
+        case EngineType::SKIPLIST: return "SkipList";
+        case EngineType::RBTREE: return "RBTree";
+        default: return "MultiEngine";
+    }
+}
+
+void runServer(int port, bool useMasterSlave = false, EngineType engineType = EngineType::UNKNOWN) {
     std::signal(SIGINT, signalHandler);
     std::signal(SIGTERM, signalHandler);
     
     if (useMasterSlave) {
+        if (engineType != EngineType::UNKNOWN) {
+            kvstore::setMSEngineType(engineType);
+        }
         kvstore::MasterSlaveReactor reactor(port, 4);
-        std::cout << "Kvstore server started on port " << port << " (Master-Slave Reactor Mode)" << std::endl;
+        std::cout << "Kvstore server started on port " << port 
+                  << " (Master-Slave Reactor Mode, Engine: " << engineTypeToString(engineType) << ")" << std::endl;
         reactor.start();
         while (g_running) {
             std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -188,24 +212,37 @@ void runServer(int port, bool useMasterSlave = false) {
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cout << "Usage: " << argv[0] << " [server|client] [options]" << std::endl;
-        std::cout << "Server mode: " << argv[0] << " server [port] [--master-slave]" << std::endl;
+        std::cout << "Server mode: " << argv[0] << " server [port] [--master-slave] [--engine=type]" << std::endl;
         std::cout << "Client mode: " << argv[0] << " client [host] [port]" << std::endl;
-        std::cout << "  --master-slave: Use master-slave reactor model (multi-threaded)" << std::endl;
+        std::cout << "  --master-slave, -ms: Use master-slave reactor model (multi-threaded)" << std::endl;
+        std::cout << "  --engine=type, -e type: Specify engine type (hashtable, skiplist, rbtree)" << std::endl;
         return 1;
     }
     
     if (strcmp(argv[1], "server") == 0) {
         int port = 6379;
         bool useMasterSlave = false;
+        EngineType engineType = EngineType::UNKNOWN;
         
         for (int i = 2; i < argc; ++i) {
-            if (strcmp(argv[i], "--master-slave") == 0 || strcmp(argv[i], "-ms") == 0) {
+            std::string arg = argv[i];
+            if (arg == "--master-slave" || arg == "-ms") {
                 useMasterSlave = true;
-            } else {
+            } else if (arg.find("--engine=") == 0) {
+                engineType = parseEngineType(arg.substr(9));
+            } else if (arg == "--engine" && i + 1 < argc) {
+                engineType = parseEngineType(argv[++i]);
+            } else if (arg.find("--port=") == 0) {
+                port = atoi(arg.substr(7).c_str());
+            } else if (arg == "--port" && i + 1 < argc) {
+                port = atoi(argv[++i]);
+            } else if (arg == "-e" && i + 1 < argc) {
+                engineType = parseEngineType(argv[++i]);
+            } else if (arg[0] != '-') {
                 port = atoi(argv[i]);
             }
         }
-        runServer(port, useMasterSlave);
+        runServer(port, useMasterSlave, engineType);
     } else if (strcmp(argv[1], "client") == 0) {
         const char* host = "127.0.0.1";
         int port = 6379;

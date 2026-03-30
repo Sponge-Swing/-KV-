@@ -151,8 +151,8 @@ static std::shared_ptr<KVStoreEngine> getSharedEngine() {
     
     std::call_once(initFlag, []() {
         EngineConfig config;
-        config.type = EngineType::SKIPLIST;
-        sharedEngine = EngineManager::getInstance().createEngine(EngineType::SKIPLIST, config);
+        config.type = EngineType::RBTREE;
+        sharedEngine = EngineManager::getInstance().createEngine(EngineType::RBTREE, config);
     });
     
     return sharedEngine;
