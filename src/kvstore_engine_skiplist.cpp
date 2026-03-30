@@ -2,7 +2,24 @@
 #include "./../include/skiplist.h"
 #include <fstream>
 #include <algorithm>
-#include <shared_mutex>
+#include <atomic>
+#include <thread>
+
+class SpinLock {
+private:
+    std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
+    
+public:
+    void lock() {
+        while (flag_.test_and_set(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
+    
+    void unlock() {
+        flag_.clear(std::memory_order_release);
+    }
+};
 
 class SkipListEngine : public KVStoreEngine {
 private:
@@ -10,7 +27,7 @@ private:
     EngineConfig config_;
     bool in_transaction_;
     std::vector<std::pair<std::string, std::string>> transaction_backup_;
-    mutable std::shared_mutex rw_mutex_;
+    mutable SpinLock spin_mutex_;
 
 public:
     SkipListEngine(const EngineConfig& config) 
@@ -26,7 +43,7 @@ public:
     }
 
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::string existing_value;
         if (skip_list_.sl_search(key, existing_value)) {
@@ -54,7 +71,7 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (skip_list_.sl_search(key, value)) {
             return OperationResult::Ok();
@@ -65,7 +82,7 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (skip_list_.sl_remove(key)) {
             return OperationResult::Ok();
@@ -76,7 +93,7 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::string existing_value;
         if (!skip_list_.sl_search(key, existing_value)) {
@@ -104,7 +121,7 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         if (config_.maxMemory > 0) {
             size_t currentUsage = calculateMemoryUsage();
@@ -132,13 +149,13 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         return skip_list_.sl_search(key, value);
     }
 
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         for (const auto& pair : keyValuePairs) {
             std::string existing_value;
@@ -157,7 +174,7 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         for (const auto& key : keys) {
@@ -171,7 +188,7 @@ public:
     }
 
     OperationResult batchRemove(const std::vector<std::string>& keys) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         for (const auto& key : keys) {
             skip_list_.sl_remove(key);
@@ -182,7 +199,7 @@ public:
 
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         auto all_data = skip_list_.sl_getAll();
@@ -197,7 +214,7 @@ public:
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         auto all_data = skip_list_.sl_getAll();
@@ -211,7 +228,7 @@ public:
     }
 
     OperationResult beginTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -225,7 +242,7 @@ public:
     }
 
     OperationResult commitTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -239,7 +256,7 @@ public:
     }
 
     OperationResult rollbackTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -261,12 +278,12 @@ public:
     }
 
     bool isInTransaction() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return in_transaction_;
     }
 
     EngineStats getStats() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         EngineStats stats;
         stats.totalKeys = skip_list_.sl_size();
@@ -276,23 +293,23 @@ public:
     }
 
     size_t size() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return skip_list_.sl_size();
     }
 
     bool isEmpty() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return skip_list_.sl_size() == 0;
     }
 
     OperationResult clear() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         skip_list_.sl_clear();
         return OperationResult::Ok();
     }
 
     OperationResult save(const std::string& path) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::ofstream file(path);
         if (!file.is_open()) {
@@ -311,7 +328,7 @@ public:
     }
 
     OperationResult load(const std::string& path) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -358,14 +375,14 @@ public:
     }
 
     std::map<std::string, std::string> getMetadata() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return config_.persistencePath.empty() ? 
                std::map<std::string, std::string>() : 
                std::map<std::string, std::string>{{"persistencePath", config_.persistencePath}};
     }
 
     OperationResult setMetadata(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         if (key == "persistencePath") {
             config_.persistencePath = value;
         }
@@ -373,7 +390,7 @@ public:
     }
     
     OperationResult expire(const std::string& key, int seconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!skip_list_.sl_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -382,7 +399,7 @@ public:
     }
     
     OperationResult pexpire(const std::string& key, int milliseconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!skip_list_.sl_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -391,7 +408,7 @@ public:
     }
     
     int ttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!skip_list_.sl_search(key, value)) {
             return -2;
@@ -400,7 +417,7 @@ public:
     }
     
     int pttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!skip_list_.sl_search(key, value)) {
             return -2;

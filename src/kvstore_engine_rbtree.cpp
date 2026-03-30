@@ -1,9 +1,25 @@
 #include "./../include/kvstore_engine.h"
 #include "./../include/rbtree.h"
 #include <fstream>
-#include <mutex>
-#include <shared_mutex>
+#include <atomic>
+#include <thread>
 #include <vector>
+
+class SpinLock {
+private:
+    std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
+    
+public:
+    void lock() {
+        while (flag_.test_and_set(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
+    
+    void unlock() {
+        flag_.clear(std::memory_order_release);
+    }
+};
 
 class RBTreeEngine : public KVStoreEngine {
 private:
@@ -11,14 +27,14 @@ private:
     EngineConfig config_;
     bool in_transaction_;
     std::vector<std::pair<std::string, std::string>> transaction_backup_;
-    mutable std::shared_mutex rw_mutex_;
+    mutable SpinLock spin_mutex_;
 
 public:
     RBTreeEngine(const EngineConfig& config) 
         : config_(config), in_transaction_(false) {}
 
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::string existing_value;
         if (rb_tree_.rb_search(key, existing_value)) {
@@ -37,7 +53,7 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (rb_tree_.rb_search(key, value)) {
             return OperationResult::Ok();
@@ -48,7 +64,7 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (rb_tree_.rb_remove(key)) {
             return OperationResult::Ok();
@@ -59,7 +75,7 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::string existing_value;
         if (!rb_tree_.rb_search(key, existing_value)) {
@@ -79,7 +95,7 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::string existing_value;
         if (rb_tree_.rb_search(key, existing_value)) {
@@ -97,13 +113,13 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         return rb_tree_.rb_search(key, value);
     }
 
     OperationResult expire(const std::string& key, int seconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!rb_tree_.rb_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -112,7 +128,7 @@ public:
     }
     
     OperationResult pexpire(const std::string& key, int milliseconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!rb_tree_.rb_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -121,7 +137,7 @@ public:
     }
     
     int ttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!rb_tree_.rb_search(key, value)) {
             return -2;
@@ -130,7 +146,7 @@ public:
     }
     
     int pttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!rb_tree_.rb_search(key, value)) {
             return -2;
@@ -139,7 +155,7 @@ public:
     }
 
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         for (const auto& pair : keyValuePairs) {
             std::string existing_value;
@@ -158,7 +174,7 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         results.clear();
         
         for (const auto& key : keys) {
@@ -172,7 +188,7 @@ public:
     }
 
     OperationResult batchRemove(const std::vector<std::string>& keys) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         for (const auto& key : keys) {
             rb_tree_.rb_remove(key);
@@ -183,14 +199,14 @@ public:
 
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         results.clear();
         rb_tree_.rangeGet(startKey, endKey, results);
         return OperationResult::Ok();
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         results.clear();
         rb_tree_.getAll(results);
         if (results.size() > n) {
@@ -208,7 +224,7 @@ public:
     }
 
     OperationResult beginTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -222,7 +238,7 @@ public:
     }
 
     OperationResult commitTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -236,7 +252,7 @@ public:
     }
 
     OperationResult rollbackTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -255,12 +271,12 @@ public:
     }
 
     bool isInTransaction() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return in_transaction_;
     }
 
     std::vector<std::string> getAllKeys() {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::vector<std::string> keys;
         std::vector<std::pair<std::string, std::string>> all_data;
         rb_tree_.getAll(all_data);
@@ -271,27 +287,27 @@ public:
     }
 
     size_t size() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::vector<std::pair<std::string, std::string>> all_data;
         rb_tree_.getAll(all_data);
         return all_data.size();
     }
 
     bool isEmpty() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::vector<std::pair<std::string, std::string>> all_data;
         rb_tree_.getAll(all_data);
         return all_data.empty();
     }
 
     OperationResult clear() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         rb_tree_.clear();
         return OperationResult::Ok();
     }
 
     EngineStats getStats() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         EngineStats stats;
         std::vector<std::pair<std::string, std::string>> all_data;
         rb_tree_.getAll(all_data);
@@ -301,7 +317,7 @@ public:
     }
 
     OperationResult save(const std::string& path) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::ofstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -320,7 +336,7 @@ public:
     }
 
     OperationResult load(const std::string& path) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::ifstream file(path);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -344,7 +360,7 @@ public:
     }
 
     OperationResult backup(const std::string& backup_path) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::ofstream file(backup_path, std::ios::binary);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -367,7 +383,7 @@ public:
     }
 
     OperationResult restore(const std::string& backup_path) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::ifstream file(backup_path, std::ios::binary);
         if (!file.is_open()) {
             return OperationResult::Error(EngineErrorCode::ERR_IO, 
@@ -403,7 +419,7 @@ public:
     bool supportsTransaction() override { return true; }
 
     std::map<std::string, std::string> getMetadata() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::map<std::string, std::string> metadata;
         metadata["type"] = "rbtree";
         metadata["version"] = "1.0.0";

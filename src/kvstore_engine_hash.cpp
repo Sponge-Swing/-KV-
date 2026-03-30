@@ -14,10 +14,27 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <atomic>
 #include <string>
 #include <utility>
 #include <vector>
 #include <chrono>
+
+class SpinLock {
+private:
+    std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
+    
+public:
+    void lock() {
+        while (flag_.test_and_set(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
+    
+    void unlock() {
+        flag_.clear(std::memory_order_release);
+    }
+};
 
 typedef MyHash HashTable;
 
@@ -33,7 +50,7 @@ private:
     std::shared_ptr<kvstore::MemoryPoolManager> memory_pool_;
 #endif
     std::vector<std::pair<std::string, std::string>> transaction_backup_;
-    mutable std::shared_mutex rw_mutex_;
+    mutable SpinLock spin_mutex_;
 
 public:
     HashTableEngine(const EngineConfig& config)
@@ -54,7 +71,7 @@ public:
     }
 
     OperationResult put(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         std::string existing_value;
         if (hash_table_.hs_search(key, existing_value)) {
@@ -82,7 +99,7 @@ public:
     }
 
     OperationResult get(const std::string& key, std::string& value) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
@@ -98,7 +115,7 @@ public:
     }
 
     OperationResult remove(const std::string& key) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
@@ -118,7 +135,7 @@ public:
     }
 
     OperationResult update(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, 
@@ -151,7 +168,7 @@ public:
     }
 
     OperationResult upsert(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (expiration_manager_->checkAndDeleteExpired(key)) {
         }
@@ -183,7 +200,7 @@ public:
     }
 
     bool exists(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return false;
@@ -194,7 +211,7 @@ public:
     }
 
     OperationResult batchPut(const std::vector<std::pair<std::string, std::string>>& keyValuePairs) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         for (const auto& pair : keyValuePairs) {
             std::string existing_value;
@@ -213,7 +230,7 @@ public:
 
     OperationResult batchGet(const std::vector<std::string>& keys,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         for (const auto& key : keys) {
@@ -226,7 +243,7 @@ public:
     }
 
     OperationResult batchRemove(const std::vector<std::string> & keys) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         for (const auto& key : keys) {
             std::string value;
@@ -239,7 +256,7 @@ public:
 
     OperationResult rangeGet(const std::string& startKey, const std::string& endKey,
                              std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         auto all_data = hash_table_.hs_getall();
@@ -252,7 +269,7 @@ public:
     }
 
     OperationResult topN(size_t n, std::vector<std::pair<std::string, std::string>>& results) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         results.clear();
         auto all_data = hash_table_.hs_getall();
@@ -264,7 +281,7 @@ public:
     }
 
     OperationResult beginTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         if (in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -278,7 +295,7 @@ public:
     }
 
     OperationResult commitTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
 
         in_transaction_ = false;
         transaction_backup_.clear();
@@ -287,7 +304,7 @@ public:
     }
 
     OperationResult rollbackTransaction() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         if (!in_transaction_) {
             return OperationResult::Error(EngineErrorCode::ERR_TRANSACTION, 
@@ -303,12 +320,12 @@ public:
     }
 
     bool isInTransaction() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return in_transaction_;
     }
 
     EngineStats getStats() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         EngineStats stats;
         stats.totalKeys = hash_table_.hs_size();
@@ -317,17 +334,17 @@ public:
     }
 
     size_t size() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return hash_table_.hs_size();
     }
 
     bool isEmpty() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return hash_table_.hs_size() == 0;
     }
 
     OperationResult clear() override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         auto all_data = hash_table_.hs_getall();
         for (const auto& pair : all_data) {
@@ -337,7 +354,7 @@ public:
     }
 
     OperationResult save(const std::string& path) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::ofstream file(path);
         if (!file.is_open()) {
@@ -353,7 +370,7 @@ public:
     }
 
     OperationResult load(const std::string& path) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -400,14 +417,14 @@ public:
     }
 
     std::map<std::string, std::string> getMetadata() override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         return config_.persistencePath.empty() ? 
                std::map<std::string, std::string>() : 
                std::map<std::string, std::string>{{"persistencePath", config_.persistencePath}};
     }
 
     OperationResult setMetadata(const std::string& key, const std::string& value) override {
-        std::unique_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         if (key == "persistencePath") {
             config_.persistencePath = value;
         }
@@ -415,7 +432,7 @@ public:
     }
     
     OperationResult expire(const std::string& key, int seconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!hash_table_.hs_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -425,7 +442,7 @@ public:
     }
     
     OperationResult pexpire(const std::string& key, int milliseconds) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         std::string value;
         if (!hash_table_.hs_search(key, value)) {
             return OperationResult::Error(EngineErrorCode::ERR_NOT_FOUND, "Key not found: " + key);
@@ -435,7 +452,7 @@ public:
     }
     
     int ttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return -2;
         }
@@ -447,7 +464,7 @@ public:
     }
     
     int pttl(const std::string& key) override {
-        std::shared_lock<std::shared_mutex> lock(rw_mutex_);
+        std::lock_guard<SpinLock> lock(spin_mutex_);
         if (expiration_manager_->checkAndDeleteExpired(key)) {
             return -2;
         }
