@@ -1,0 +1,48 @@
+# 编译产生的文件
+*.o
+*.out
+*.a
+*.so
+*.dylib
+
+# 可执行文件
+kvstore
+test_*
+benchmark_*
+
+# 日志文件
+*.log
+server.log
+data/aof.log
+
+# 数据文件
+data/*.log
+data/*.rdb
+data/*.aof
+
+# IDE和编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# 临时文件
+tmp/
+temp/
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.Python
+venv/
+env/
+
+# 构建目录
+build/
+bin/
+obj/
